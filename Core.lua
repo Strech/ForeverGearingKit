@@ -1,0 +1,504 @@
+local addonName, ns = ...
+
+ns.DB = LibStub("LibItemDB-1.0")
+
+ns.SLOTS = {
+	{ id = 1,  key = "HeadSlot",          side = "left",   locs = { INVTYPE_HEAD = true } },
+	{ id = 2,  key = "NeckSlot",          side = "left",   locs = { INVTYPE_NECK = true } },
+	{ id = 3,  key = "ShoulderSlot",      side = "left",   locs = { INVTYPE_SHOULDER = true } },
+	{ id = 15, key = "BackSlot",          side = "left",   locs = { INVTYPE_CLOAK = true } },
+	{ id = 5,  key = "ChestSlot",         side = "left",   locs = { INVTYPE_CHEST = true, INVTYPE_ROBE = true } },
+	{ id = 9,  key = "WristSlot",         side = "left",   locs = { INVTYPE_WRIST = true } },
+	{ id = 10, key = "HandsSlot",         side = "right",  locs = { INVTYPE_HAND = true } },
+	{ id = 6,  key = "WaistSlot",         side = "right",  locs = { INVTYPE_WAIST = true } },
+	{ id = 7,  key = "LegsSlot",          side = "right",  locs = { INVTYPE_LEGS = true } },
+	{ id = 8,  key = "FeetSlot",          side = "right",  locs = { INVTYPE_FEET = true } },
+	{ id = 11, key = "Finger0Slot",       side = "right",  locs = { INVTYPE_FINGER = true } },
+	{ id = 12, key = "Finger1Slot",       side = "right",  locs = { INVTYPE_FINGER = true } },
+	{ id = 13, key = "Trinket0Slot",      side = "right",  locs = { INVTYPE_TRINKET = true } },
+	{ id = 14, key = "Trinket1Slot",      side = "right",  locs = { INVTYPE_TRINKET = true } },
+	{ id = 16, key = "MainHandSlot",      side = "bottom", locs = { INVTYPE_WEAPON = true, INVTYPE_2HWEAPON = true, INVTYPE_WEAPONMAINHAND = true } },
+	{ id = 17, key = "SecondaryHandSlot", side = "bottom", locs = { INVTYPE_WEAPON = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true } },
+	{ id = 18, key = "RangedSlot",        side = "bottom", locs = { INVTYPE_RANGED = true, INVTYPE_RANGEDRIGHT = true, INVTYPE_THROWN = true, INVTYPE_RELIC = true } },
+}
+
+ns.SLOT_BY_ID = {}
+ns.EQUIP_LOCS = {}
+for _, slot in ipairs(ns.SLOTS) do
+	slot.name = _G[slot.key:upper()] or slot.key
+	ns.SLOT_BY_ID[slot.id] = slot
+	for loc in pairs(slot.locs) do ns.EQUIP_LOCS[loc] = true end
+end
+
+ns.STATS = {
+	{ "Stamina", "ITEM_MOD_STAMINA_SHORT", "Sta", "Attributes" },
+	{ "Strength", "ITEM_MOD_STRENGTH_SHORT", "Str", "Attributes" },
+	{ "Agility", "ITEM_MOD_AGILITY_SHORT", "Agi", "Attributes" },
+	{ "Intellect", "ITEM_MOD_INTELLECT_SHORT", "Int", "Attributes" },
+	{ "Spirit", "ITEM_MOD_SPIRIT_SHORT", "Spi", "Attributes" },
+	{ "Attack Power", "ITEM_MOD_ATTACK_POWER_SHORT", "AP", "Physical" },
+	{ "Ranged Attack Power", "ITEM_MOD_RANGED_ATTACK_POWER_SHORT", "RAP", "Physical" },
+	{ "Crit %", "CRIT_PCT", "Crit%", "Physical" },
+	{ "Hit %", "HIT_PCT", "Hit%", "Physical" },
+	{ "Weapon DPS", "ITEM_MOD_DAMAGE_PER_SECOND_SHORT", "DPS", "Physical" },
+	{ "Spell Power", "ITEM_MOD_SPELL_POWER", "SP", "Spell" },
+	{ "Spell Damage", "ITEM_MOD_SPELL_DAMAGE_DONE", "Dmg", "Spell" },
+	{ "Healing", "ITEM_MOD_SPELL_HEALING_DONE", "Heal", "Spell" },
+	{ "Spell Crit %", "SPELL_CRIT_PCT", "SCrit%", "Spell" },
+	{ "Spell Hit %", "SPELL_HIT_PCT", "SHit%", "Spell" },
+	{ "Mana per 5 sec", "ITEM_MOD_POWER_REGEN0_SHORT", "MP5", "Spell" },
+	{ "Armor", "RESISTANCE0_NAME", "Armor", "Defense" },
+	{ "Defense", "DEFENSE", "Def", "Defense" },
+	{ "Dodge %", "DODGE_PCT", "Dodge%", "Defense" },
+	{ "Parry %", "PARRY_PCT", "Parry%", "Defense" },
+	{ "Block %", "BLOCK_PCT", "Block%", "Defense" },
+	{ "Block Value", "BLOCK_VALUE", "BV", "Defense" },
+	{ "Health per 5 sec", "ITEM_MOD_HEALTH_REGEN_SHORT", "HP5", "Defense" },
+	{ "Fire Resistance", "RESISTANCE2_NAME", "FR", "Resistances" },
+	{ "Nature Resistance", "RESISTANCE3_NAME", "NR", "Resistances" },
+	{ "Frost Resistance", "RESISTANCE4_NAME", "FrR", "Resistances" },
+	{ "Shadow Resistance", "RESISTANCE5_NAME", "SR", "Resistances" },
+	{ "Arcane Resistance", "RESISTANCE6_NAME", "AR", "Resistances" },
+}
+
+local CARRIED = { 0, 1, 2, 3, 4, 5 }
+local BANK = {}
+for _, index in pairs(Enum.BagIndex) do
+	if index < 0 and index ~= Enum.BagIndex.Keyring or index > Enum.BagIndex.ReagentBag then
+		BANK[#BANK + 1] = index
+	end
+end
+
+local function scanContainers(bags)
+	local found = {}
+	for _, bag in ipairs(bags) do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+			local id = C_Container.GetContainerItemID(bag, slot)
+			if id then found[id] = true end
+		end
+	end
+	return found
+end
+
+function ns:ScanEquipped()
+	local found = {}
+	for slot = 1, 19 do
+		local id = GetInventoryItemID("player", slot)
+		if id then found[id] = true end
+	end
+	self.db.owned.equipped = found
+end
+
+function ns:ScanBags()
+	self.db.owned.bags = scanContainers(CARRIED)
+end
+
+function ns:ScanBank()
+	self.db.owned.bank = scanContainers(BANK)
+end
+
+function ns:Owned(id)
+	local owned = self.db.owned
+	if owned.equipped[id] then return "equipped" end
+	if owned.bags[id] then return "bags" end
+	if owned.bank[id] then return "bank" end
+end
+
+local CLASSES = "^" .. (ITEM_CLASSES_ALLOWED or "Classes: %s"):gsub("%%s", "(.+)")
+local classUsable, classPending = {}, {}
+
+function ns:ClassUsable(id)
+	if classUsable[id] ~= nil then return classUsable[id] end
+	if not C_Item.IsItemDataCachedByID(id) then
+		classPending[id] = true
+		C_Item.RequestLoadItemDataByID(id)
+		return true
+	end
+	local result = true
+	local data = C_TooltipInfo.GetItemByID(id)
+	for _, line in ipairs(data and data.lines or {}) do
+		local classes = line.leftText and line.leftText:match(CLASSES)
+		if classes then
+			result = classes:find(UnitClass("player"), 1, true) ~= nil
+			break
+		end
+	end
+	classUsable[id] = result
+	return result
+end
+
+function ns:CanUse(id)
+	local _, _, itemClassID, subClassID, equipLoc = self.DB:GetInfo(id)
+	return self.DB:ClassProficient(self.DB:GetPlayerClass(), itemClassID, subClassID, equipLoc, UnitLevel("player")) and self:ClassUsable(id)
+end
+
+function ns:CurrentSet()
+	return self.db.sets[self.db.current]
+end
+
+function ns:SelectSet(index)
+	self.db.current = index
+	self:Changed()
+end
+
+local function newSet(name)
+	return { name = name, items = {}, alts = {}, selected = {} }
+end
+
+function ns:NewSet(name)
+	table.insert(self.db.sets, newSet(name))
+	self:SelectSet(#self.db.sets)
+end
+
+function ns:RenameSet(name)
+	self:CurrentSet().name = name
+	self:Changed()
+end
+
+function ns:DeleteSet()
+	table.remove(self.db.sets, self.db.current)
+	if #self.db.sets == 0 then
+		table.insert(self.db.sets, newSet("Default"))
+	end
+	self:SelectSet(math.min(self.db.current, #self.db.sets))
+end
+
+local function isTwoHand(id)
+	return id and select(5, ns.DB:GetInfo(id)) == "INVTYPE_2HWEAPON"
+end
+
+ns.MAX_ALTS = 2
+
+function ns:Alts(slotID)
+	local alts = self:CurrentSet().alts
+	alts[slotID] = alts[slotID] or {}
+	return alts[slotID]
+end
+
+function ns:Ranked(slotID)
+	local list = { self:CurrentSet().items[slotID] }
+	for _, id in ipairs(self:Alts(slotID)) do list[#list + 1] = id end
+	return list
+end
+
+function ns:Selected(slotID)
+	local list = self:Ranked(slotID)
+	return list[self:CurrentSet().selected[slotID] or 1] or list[1]
+end
+
+function ns:TwoHanded()
+	return isTwoHand(self:Selected(16))
+end
+
+function ns:Active(slotID)
+	if slotID == 17 and self:TwoHanded() then return nil end
+	return self:Selected(slotID)
+end
+
+function ns:Plan()
+	local plan = {}
+	for _, slot in ipairs(self.SLOTS) do plan[slot.id] = self:Active(slot.id) end
+	return plan
+end
+
+function ns:Move(slotID, from, to)
+	local set, list = self:CurrentSet(), self:Ranked(slotID)
+	to = math.min(to, #list)
+	if from == to or not list[from] then return end
+	local current = self:Selected(slotID)
+	table.insert(list, to, table.remove(list, from))
+	local alts = self:Alts(slotID)
+	wipe(alts)
+	for i = 2, #list do alts[#alts + 1] = list[i] end
+	set.items[slotID] = list[1]
+	local rank = tIndexOf(list, current)
+	set.selected[slotID] = rank and rank > 1 and rank or nil
+	self:Changed()
+end
+
+function ns:Select(slotID, rank)
+	self:CurrentSet().selected[slotID] = rank > 1 and rank or nil
+	self:Changed()
+end
+
+function ns:SetItem(slotID, itemID)
+	local set = self:CurrentSet()
+	local items, alts = set.items, self:Alts(slotID)
+	set.selected[slotID] = nil
+	tDeleteItem(alts, itemID)
+	items[slotID] = itemID or table.remove(alts, 1)
+	if slotID == 16 and isTwoHand(items[16]) then items[17] = nil end
+	if slotID == 17 and items[17] and isTwoHand(items[16]) then items[16] = nil end
+	self:Changed()
+end
+
+function ns:AddAlt(slotID, itemID)
+	local items, alts = self:CurrentSet().items, self:Alts(slotID)
+	if not items[slotID] then return self:SetItem(slotID, itemID) end
+	if items[slotID] == itemID or tContains(alts, itemID) then return end
+	if #alts >= self.MAX_ALTS then
+		UIErrorsFrame:AddMessage(format("%s already has %d alternatives", self.SLOT_BY_ID[slotID].name, self.MAX_ALTS), 1, 0.1, 0.1)
+		return
+	end
+	alts[#alts + 1] = itemID
+	self:Changed()
+end
+
+function ns:RemoveAlt(slotID, index)
+	table.remove(self:Alts(slotID), index)
+	self:CurrentSet().selected[slotID] = nil
+	self:Changed()
+end
+
+function ns:Coverage(slotID)
+	local goal = self:CurrentSet().items[slotID]
+	if goal and self:Owned(goal) then return "goal" end
+	for _, id in ipairs(self:Alts(slotID)) do
+		if self:Owned(id) then return "alt" end
+	end
+end
+
+function ns:SlotFor(itemID, preferred)
+	local equipLoc = select(5, self.DB:GetInfo(itemID))
+	if preferred and self.SLOT_BY_ID[preferred].locs[equipLoc] then return preferred end
+	local items, fallback = self:CurrentSet().items
+	for _, slot in ipairs(self.SLOTS) do
+		if slot.locs[equipLoc] then
+			if not items[slot.id] then return slot.id end
+			fallback = fallback or slot.id
+		end
+	end
+	return fallback
+end
+
+function ns:Changed()
+	if self.frame and self.frame:IsShown() then self.frame:Refresh() end
+	if self.search and self.search:IsShown() then self.search:Refresh() end
+	if self.stats and self.stats:IsShown() then self.stats:Refresh() end
+end
+
+function ns:Toggle()
+	self.frame:SetShown(not self.frame:IsShown())
+end
+
+local function setupMinimap()
+	local broker = LibStub("LibDataBroker-1.1"):NewDataObject(addonName, {
+		type = "launcher",
+		icon = "Interface\\Icons\\INV_Jewelry_Ring_59",
+		OnClick = function() ns:Toggle() end,
+		OnTooltipShow = function(tooltip)
+			tooltip:AddLine("Forever Gearing Kit")
+			tooltip:AddLine("Click to open", 1, 1, 1)
+		end,
+	})
+	LibStub("LibDBIcon-1.0"):Register(addonName, broker, ns.db.minimap)
+end
+
+local function toggleMinimap()
+	local icon = LibStub("LibDBIcon-1.0")
+	ns.db.minimap.hide = not ns.db.minimap.hide
+	if ns.db.minimap.hide then icon:Hide(addonName) else icon:Show(addonName) end
+end
+
+local function placeZone(place)
+	if not place then return nil end
+	if place.instance then return place.instance end
+	local info = place.uiMapID and C_Map.GetMapInfo(place.uiMapID)
+	return info and info.name
+end
+
+local function percent(value)
+	return value and format(" (%.1f%%)", value) or ""
+end
+
+local PLACE_LINE = {
+	drop = function(row) return format("Drop: %s%s", row.name, percent(row.chance)) end,
+	vendor = function(row) return format("Vendor: %s", row.name) end,
+	object = function(row) return format("%s%s", row.name, percent(row.chance)) end,
+	quest = function(row) return format("Quest: %s", row.name) end,
+}
+
+function ns:SourceLines(id, limit)
+	local lines = {}
+	for _, source in ipairs(self.DB:GetSources(id) or {}) do
+		if source.boss then
+			lines[#lines + 1] = format("%s - %s%s", source.boss, source.instance or "", percent(source.rate))
+		elseif source.instance then
+			lines[#lines + 1] = source.source and format("%s (%s)", source.instance, source.source) or source.instance
+		end
+	end
+	if #lines == 0 then
+		for _, row in ipairs(self.DB:GetItemPlaces(id) or {}) do
+			local zone = placeZone(row.places[1])
+			lines[#lines + 1] = PLACE_LINE[row.kind](row) .. (zone and (" - " .. zone) or "")
+		end
+	end
+	local more = #lines - limit
+	for i = #lines, limit + 1, -1 do lines[i] = nil end
+	if more > 0 then lines[#lines + 1] = format("...and %d more", more) end
+	return lines
+end
+
+local PROFESSIONS = {
+	[129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy",
+	[185] = "Cooking", [197] = "Tailoring", [202] = "Engineering", [333] = "Enchanting",
+}
+
+function ns:Recipe(itemID)
+	local professions = LibStub("LibProfessionDB-1.0", true)
+	if not professions then return nil end
+	if not self.recipes then
+		self.recipes = {}
+		for profession, _, entry in professions:Iterate() do
+			local id = entry.craftedItemId
+			if id and entry.reagents and not self.recipes[id] then
+				self.recipes[id] = { profession = profession, skill = entry.requiredSkill, reagents = entry.reagents }
+			end
+		end
+	end
+	return self.recipes[itemID]
+end
+
+local function addMaterials(recipe)
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine(format("Crafted: %s (%d)", PROFESSIONS[recipe.profession] or "Profession", recipe.skill or 0), 1, 0.82, 0)
+	for id, need in pairs(recipe.reagents) do
+		local have = C_Item.GetItemCount(id, true)
+		local r, g, b = 1, 0.3, 0.3
+		if have >= need then r, g, b = 0.1, 1, 0.1 end
+		GameTooltip:AddDoubleLine(ns.DB:GetName(id) or ("item " .. id), format("%d/%d", have, need), 1, 1, 1, r, g, b)
+	end
+end
+
+ns.SOURCE_KINDS = {
+	{ "dungeon", "Dungeon" },
+	{ "raid", "Raid" },
+	{ "world", "World drop" },
+	{ "quest", "Quest" },
+	{ "vendor", "Vendor / Reputation" },
+	{ "crafted", "Crafted" },
+	{ "pvp", "PvP" },
+	{ "unknown", "Unknown" },
+}
+
+local LOCATION_KIND = { quest = "quest", vendor = "vendor", reputation = "vendor", crafted = "crafted", pvp = "pvp", gathered = "world" }
+local PLACE_KIND = { drop = "world", object = "world", vendor = "vendor", quest = "quest" }
+local instanceKinds
+
+local function instanceKind(name)
+	if not instanceKinds then
+		instanceKinds = {}
+		for _, instance in ipairs(ns.DB:GetInstances()) do
+			instanceKinds[instance.name] = instance.kind or "dungeon"
+		end
+	end
+	return instanceKinds[name] or instanceKinds[name:match("^(.-) %- ") or ""]
+end
+
+function ns:SourceKinds(id)
+	local kinds = {}
+	for _, source in ipairs(self.DB:GetSources(id) or {}) do
+		if source.boss then
+			kinds[source.instanceKey and self.DB:GetInstanceKind(source.instanceKey) or "dungeon"] = true
+		elseif source.instance then
+			kinds[LOCATION_KIND[source.source] or instanceKind(source.instance) or "world"] = true
+		end
+	end
+	for _, row in ipairs(self.DB:GetItemPlaces(id) or {}) do
+		local place = row.places[1]
+		kinds[place and place.instance and instanceKind(place.instance) or PLACE_KIND[row.kind]] = true
+	end
+	if self:Recipe(id) then kinds.crafted = true end
+	if not next(kinds) then kinds.unknown = true end
+	return kinds
+end
+
+function ns:ShowItemTooltip(owner, itemID)
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	GameTooltip:SetItemByID(itemID)
+	local where = self:Owned(itemID)
+	if where then
+		GameTooltip:AddLine("Owned: " .. where, 0.1, 1, 0.1)
+	end
+	local lines = self:SourceLines(itemID, 4)
+	if #lines > 0 then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("Where to get it:", 1, 0.82, 0)
+		for _, line in ipairs(lines) do GameTooltip:AddLine(line, 1, 1, 1) end
+	end
+	local recipe = self:Recipe(itemID)
+	if recipe then addMaterials(recipe) end
+	GameTooltip:Show()
+end
+
+local events = CreateFrame("Frame")
+
+function events:PLAYER_LOGIN()
+	if UnitHasRelicSlot("player") then
+		local ranged = ns.SLOT_BY_ID[18]
+		ranged.name, ranged.locs, ranged.relic = INVTYPE_RELIC, { INVTYPE_RELIC = true }, true
+	end
+	ForeverGearingKitDB = ForeverGearingKitDB or {}
+	local db = ForeverGearingKitDB
+	db.sets = db.sets or { newSet("Default") }
+	for _, set in ipairs(db.sets) do
+		set.alts = set.alts or {}
+		set.selected = set.selected or {}
+	end
+	db.current = math.min(db.current or 1, #db.sets)
+	db.owned = db.owned or {}
+	db.owned.equipped = db.owned.equipped or {}
+	db.owned.bags = db.owned.bags or {}
+	db.owned.bank = db.owned.bank or {}
+	db.minimap = db.minimap or {}
+	ns.db = db
+	setupMinimap()
+	ns:ScanEquipped()
+	ns:ScanBags()
+end
+
+function events:PLAYER_EQUIPMENT_CHANGED()
+	ns:ScanEquipped()
+	ns:Changed()
+end
+
+function events:BAG_UPDATE_DELAYED()
+	ns:ScanBags()
+	if ns.bankOpen then ns:ScanBank() end
+	ns:Changed()
+end
+
+function events:GET_ITEM_INFO_RECEIVED(id)
+	if not classPending[id] then return end
+	classPending[id] = nil
+	if ns.search:IsShown() then ns.search:Refresh() end
+end
+
+function events:BANKFRAME_OPENED()
+	ns.bankOpen = true
+	ns:ScanBank()
+	ns:Changed()
+end
+
+function events:BANKFRAME_CLOSED()
+	ns.bankOpen = false
+end
+
+function events:PLAYERBANKSLOTS_CHANGED()
+	ns:ScanBank()
+	ns:Changed()
+end
+
+events:SetScript("OnEvent", function(self, event, ...) self[event](self, ...) end)
+for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "GET_ITEM_INFO_RECEIVED" }) do
+	events:RegisterEvent(event)
+end
+
+SLASH_FOREVERGEARINGKIT1 = "/fgk"
+SlashCmdList.FOREVERGEARINGKIT = function(msg)
+	if strtrim(msg) == "minimap" then
+		toggleMinimap()
+	else
+		ns:Toggle()
+	end
+end

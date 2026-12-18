@@ -1,0 +1,451 @@
+local _, ns = ...
+
+local SLOT_SIZE, SLOT_STEP, SIDE_X, TOP_Y = 37, 43, 16, -68
+
+local frame = CreateFrame("Frame", "ForeverGearingKitFrame", UIParent, "ButtonFrameTemplate")
+ns.frame = frame
+frame:SetSize(384, 500)
+frame:SetPoint("CENTER", -180, 0)
+frame:SetMovable(true)
+frame:SetClampedToScreen(true)
+frame:EnableMouse(true)
+frame:RegisterForDrag("LeftButton")
+frame:SetScript("OnDragStart", frame.StartMoving)
+frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
+frame:SetTitle("Forever Gearing Kit")
+frame:Hide()
+tinsert(UISpecialFrames, frame:GetName())
+
+local function hideTooltip()
+	GameTooltip:Hide()
+end
+
+local function askName(title, current, accept)
+	StaticPopup_Show("FOREVERGEARINGKIT_SET_NAME", title, nil, { text = current, accept = accept })
+end
+
+local function nameBox(dialog)
+	return dialog.EditBox or dialog.editBox
+end
+
+local function acceptName(dialog, data)
+	local name = strtrim(nameBox(dialog):GetText())
+	if name ~= "" then data.accept(name) end
+end
+
+StaticPopupDialogs.FOREVERGEARINGKIT_SET_NAME = {
+	text = "%s",
+	button1 = ACCEPT,
+	button2 = CANCEL,
+	hasEditBox = true,
+	maxLetters = 32,
+	OnShow = function(self, data)
+		nameBox(self):SetText(data.text or "")
+		nameBox(self):HighlightText()
+	end,
+	OnAccept = acceptName,
+	EditBoxOnEnterPressed = function(self, data)
+		acceptName(self:GetParent(), data)
+		self:GetParent():Hide()
+	end,
+	EditBoxOnEscapePressed = function(self)
+		self:GetParent():Hide()
+	end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+}
+
+StaticPopupDialogs.FOREVERGEARINGKIT_DELETE_SET = {
+	text = "Delete set \"%s\"?",
+	button1 = DELETE,
+	button2 = CANCEL,
+	OnAccept = function() ns:DeleteSet() end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+}
+
+local dropdown = CreateFrame("DropdownButton", nil, frame, "WowStyle1DropdownTemplate")
+dropdown:SetPoint("TOPLEFT", 64, -32)
+dropdown:SetWidth(112)
+dropdown:SetupMenu(function(_, root)
+	if not ns.db then return end
+	for index, set in ipairs(ns.db.sets) do
+		root:CreateRadio(set.name, function() return ns.db.current == index end, function() ns:SelectSet(index) end)
+	end
+end)
+frame.dropdown = dropdown
+
+local function button(text, width, onClick)
+	local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+	b:SetSize(width, 22)
+	b:SetText(text)
+	b:SetScript("OnClick", onClick)
+	return b
+end
+
+local newButton = button("New", 46, function()
+	askName("New set name:", "", function(name) ns:NewSet(name) end)
+end)
+newButton:SetPoint("LEFT", dropdown, "RIGHT", 4, 0)
+
+local renameButton = button("Rename", 64, function()
+	askName("Rename set:", ns:CurrentSet().name, function(name) ns:RenameSet(name) end)
+end)
+renameButton:SetPoint("LEFT", newButton, "RIGHT", 2, 0)
+
+local deleteButton = button("Delete", 58, function()
+	StaticPopup_Show("FOREVERGEARINGKIT_DELETE_SET", ns:CurrentSet().name)
+end)
+deleteButton:SetPoint("LEFT", renameButton, "RIGHT", 2, 0)
+
+local searchButton = button("Search", 80, function()
+	ns.search:Open()
+end)
+searchButton:SetPoint("BOTTOMRIGHT", -6, 4)
+frame.searchButton = searchButton
+
+local progress = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+progress:SetPoint("BOTTOMLEFT", 14, 9)
+
+local model = CreateFrame("DressUpModel", nil, frame)
+model:SetPoint("TOPLEFT", SIDE_X + SLOT_SIZE + 8, TOP_Y)
+model:SetPoint("BOTTOMRIGHT", -(SIDE_X + SLOT_SIZE + 8), 80)
+model:EnableMouse(true)
+model:SetScript("OnMouseDown", function(self) self.dragX = GetCursorPosition() end)
+model:SetScript("OnMouseUp", function(self) self.dragX = nil end)
+model:SetScript("OnUpdate", function(self)
+	if not self.dragX then return end
+	local x = GetCursorPosition()
+	self:SetFacing(self:GetFacing() + (x - self.dragX) * 0.01)
+	self.dragX = x
+end)
+frame.model = model
+
+local backdrop = CreateFrame("Frame", nil, frame)
+backdrop:SetAllPoints(model)
+backdrop:SetFrameLevel(frame.Inset:GetFrameLevel() + 1)
+model:SetFrameLevel(backdrop:GetFrameLevel() + 1)
+
+local function piece(index, point)
+	local texture = backdrop:CreateTexture(nil, "BACKGROUND")
+	texture:SetPoint(point)
+	texture.index = index
+	return texture
+end
+
+local bottomLeft = piece(3, "BOTTOMLEFT")
+bottomLeft:SetPoint("BOTTOMRIGHT", -54, 0)
+bottomLeft:SetHeight(80)
+bottomLeft:SetTexCoord(0, 1, 0, 0.588)
+local bottomRight = piece(4, "BOTTOMRIGHT")
+bottomRight:SetSize(54, 80)
+bottomRight:SetTexCoord(0, 1, 0, 0.588)
+local topLeft = piece(1, "TOPLEFT")
+topLeft:SetPoint("BOTTOMRIGHT", bottomLeft, "TOPRIGHT")
+local topRight = piece(2, "TOPRIGHT")
+topRight:SetPoint("BOTTOMLEFT", bottomRight, "TOPLEFT")
+
+local function paintBackdrop()
+	local path = "Interface\\DressUpFrame\\DressUpBackground-" .. select(2, UnitRace("player"))
+	for _, texture in ipairs({ topLeft, topRight, bottomLeft, bottomRight }) do
+		texture:SetTexture(path .. texture.index)
+	end
+end
+
+local flyout = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+flyout:SetBackdrop({
+	bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+	edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+	edgeSize = 16,
+	insets = { left = 4, right = 4, top = 4, bottom = 4 },
+})
+flyout:SetBackdropColor(0, 0, 0, 0.9)
+flyout:SetFrameStrata("DIALOG")
+flyout:Hide()
+flyout.buttons = {}
+frame.flyout = flyout
+
+local function markOwned(check, where, partial)
+	check:SetShown(where ~= nil)
+	check:SetDesaturated(partial)
+	if partial then check:SetVertexColor(1, 0.82, 0) else check:SetVertexColor(1, 1, 1) end
+end
+
+local function addCheck(b)
+	b.check = b:CreateTexture(nil, "OVERLAY", nil, 7)
+	b.check:SetSize(16, 16)
+	b.check:SetPoint("BOTTOMRIGHT", 2, -2)
+	b.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+end
+
+local function flyoutClick(self, mouse)
+	local slotID = flyout.slot.id
+	local id = ns:Ranked(slotID)[self.rank]
+	if not id then
+		ns.search:Open(slotID, self.rank > 1)
+	elseif IsModifiedClick() then
+		HandleModifiedItemClick(ns.DB:GetLink(id))
+	elseif mouse == "RightButton" then
+		if self.rank == 1 then ns:SetItem(slotID, nil) else ns:RemoveAlt(slotID, self.rank - 1) end
+	else
+		ns:Select(slotID, self.rank)
+		flyout:Hide()
+	end
+end
+
+local dragIcon = CreateFrame("Frame", nil, UIParent)
+dragIcon:SetSize(SLOT_SIZE, SLOT_SIZE)
+dragIcon:SetFrameStrata("TOOLTIP")
+dragIcon.texture = dragIcon:CreateTexture(nil, "OVERLAY")
+dragIcon.texture:SetAllPoints()
+dragIcon:Hide()
+dragIcon:SetScript("OnUpdate", function(self)
+	local x, y = GetCursorPosition()
+	local scale = UIParent:GetEffectiveScale()
+	self:ClearAllPoints()
+	self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+end)
+
+local function flyoutDragStart(self)
+	local id = ns:Ranked(flyout.slot.id)[self.rank]
+	if not id then return end
+	flyout.dragging = self.rank
+	GameTooltip:Hide()
+	dragIcon.texture:SetTexture(C_Item.GetItemIconByID(id))
+	dragIcon:Show()
+end
+
+local function flyoutDragStop()
+	local from = flyout.dragging
+	flyout.dragging = nil
+	dragIcon:Hide()
+	if not from then return end
+	for rank, b in ipairs(flyout.buttons) do
+		if b:IsMouseOver() then return ns:Move(flyout.slot.id, from, rank) end
+	end
+end
+
+local function flyoutEnter(self)
+	local id = ns:Ranked(flyout.slot.id)[self.rank]
+	if id then
+		ns:ShowItemTooltip(self, id)
+		GameTooltip:AddLine("Click: show this one  Right-click: remove", 0.6, 0.6, 0.6)
+		GameTooltip:AddLine("Drag: reorder", 0.6, 0.6, 0.6)
+	else
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(self.rank == 1 and "Choose item" or "Add alternative")
+		GameTooltip:AddLine("Click to search", 1, 1, 1)
+	end
+	GameTooltip:Show()
+end
+
+local function flyoutButton(rank)
+	local b = flyout.buttons[rank]
+	if b then return b end
+	b = CreateFrame("ItemButton", nil, flyout)
+	b:SetSize(SLOT_SIZE, SLOT_SIZE)
+	b:SetPoint("LEFT", 8 + (rank - 1) * (SLOT_SIZE + 4), 0)
+	b.rank = rank
+	addCheck(b)
+	b.number = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+	b.number:SetPoint("TOPLEFT", 3, -2)
+	b.number:SetText(rank)
+	b.selected = b:CreateTexture(nil, "OVERLAY", nil, 6)
+	b.selected:SetPoint("TOPLEFT", -3, 3)
+	b.selected:SetPoint("BOTTOMRIGHT", 3, -3)
+	b.selected:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+	b.selected:SetBlendMode("ADD")
+	b.filling = b:CreateTexture(nil, "OVERLAY", nil, 6)
+	b.filling:SetSize(SLOT_SIZE * 1.8, SLOT_SIZE * 1.8)
+	b.filling:SetPoint("CENTER")
+	b.filling:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+	b.filling:SetBlendMode("ADD")
+	b.plus = b:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+	b.plus:SetPoint("CENTER")
+	b.plus:SetText("+")
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	b:RegisterForDrag("LeftButton")
+	b:SetScript("OnClick", flyoutClick)
+	b:SetScript("OnDragStart", flyoutDragStart)
+	b:SetScript("OnDragStop", flyoutDragStop)
+	b:SetScript("OnEnter", flyoutEnter)
+	b:SetScript("OnLeave", hideTooltip)
+	flyout.buttons[rank] = b
+	return b
+end
+
+local function fillRank(slotID, list)
+	local search = ns.search
+	if not (search:IsShown() and search.target == slotID) then return end
+	return search.alt and #list + 1 or 1
+end
+
+function flyout:Refresh()
+	local list, current = ns:Ranked(self.slot.id), ns:Selected(self.slot.id)
+	local fill = fillRank(self.slot.id, list)
+	for rank = 1, ns.MAX_ALTS + 1 do
+		local b, id = flyoutButton(rank), list[rank]
+		b:SetItem(id)
+		b.selected:SetShown(id ~= nil and id == current)
+		b.plus:SetShown(not id)
+		b.filling:SetShown(rank == fill)
+		markOwned(b.check, id and ns:Owned(id))
+	end
+	self:SetSize(16 + (ns.MAX_ALTS + 1) * (SLOT_SIZE + 4) - 4, SLOT_SIZE + 16)
+end
+
+function flyout:Open(slotButton)
+	if self:IsShown() and self.slot == slotButton.slot then return self:Hide() end
+	self.slot = slotButton.slot
+	self:ClearAllPoints()
+	if self.slot.side == "left" then
+		self:SetPoint("LEFT", slotButton, "RIGHT", 22, 0)
+	elseif self.slot.side == "right" then
+		self:SetPoint("RIGHT", slotButton, "LEFT", -22, 0)
+	else
+		self:SetPoint("BOTTOM", slotButton, "TOP", 0, 16)
+	end
+	self:Show()
+	self:Refresh()
+end
+
+local function slotClick(self, mouse)
+	local id = ns:Active(self.slot.id)
+	if id and IsModifiedClick() then
+		HandleModifiedItemClick(ns.DB:GetLink(id))
+	elseif mouse == "RightButton" then
+		flyout:Hide()
+		ns:SetItem(self.slot.id, nil)
+	elseif id then
+		flyout:Open(self)
+	else
+		flyout:Hide()
+		ns.search:Open(self.slot.id)
+	end
+end
+
+local function slotEnter(self)
+	local id = ns:Active(self.slot.id)
+	if id then
+		ns:ShowItemTooltip(self, id)
+	else
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(self.slot.name)
+		GameTooltip:AddLine("Click to search", 1, 1, 1)
+		GameTooltip:Show()
+	end
+end
+
+local ARROW_POINT = {
+	left = { "LEFT", "RIGHT", 4, 0, 0 },
+	right = { "RIGHT", "LEFT", -4, 0, math.pi },
+	bottom = { "BOTTOM", "TOP", 0, 4, math.pi / 2 },
+}
+
+local function addArrow(b)
+	local point = ARROW_POINT[b.slot.side]
+	local arrow = CreateFrame("Button", nil, b)
+	arrow:SetSize(20, 20)
+	arrow:SetPoint(point[1], b, point[2], point[3], point[4])
+	arrow:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Up")
+	arrow:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-NextPage-Down")
+	arrow:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+	arrow:GetNormalTexture():SetRotation(point[5])
+	arrow:GetPushedTexture():SetRotation(point[5])
+	arrow:SetScript("OnClick", function() flyout:Open(b) end)
+	arrow:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText("Alternatives")
+		GameTooltip:AddLine(format("Up to %d stand-in items for this slot", ns.MAX_ALTS), 1, 1, 1)
+		GameTooltip:Show()
+	end)
+	arrow:SetScript("OnLeave", hideTooltip)
+	b.arrow = arrow
+end
+
+frame.slots = {}
+local counts = { left = 0, right = 0, bottom = 0 }
+for _, slot in ipairs(ns.SLOTS) do
+	local b = CreateFrame("ItemButton", nil, frame)
+	b:SetSize(SLOT_SIZE, SLOT_SIZE)
+	b:SetFrameLevel(model:GetFrameLevel() + 2)
+	b.slot = slot
+	local row = counts[slot.side]
+	counts[slot.side] = row + 1
+	if slot.side == "left" then
+		b:SetPoint("TOPLEFT", SIDE_X, TOP_Y - row * SLOT_STEP)
+	elseif slot.side == "right" then
+		b:SetPoint("TOPRIGHT", -SIDE_X, TOP_Y - row * SLOT_STEP)
+	else
+		b:SetPoint("BOTTOM", (row - 1) * SLOT_STEP, 34)
+	end
+	b.border = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+	b.border:SetPoint("CENTER")
+	b.border:SetAtlas("UI-Character-Info-GearSlot", true)
+	b.empty = b:CreateTexture(nil, "BACKGROUND")
+	b.empty:SetAllPoints()
+	b.empty:SetTexture(select(2, GetInventorySlotInfo(slot.key)))
+	addCheck(b)
+	b.crafted = b:CreateTexture(nil, "OVERLAY", nil, 7)
+	b.crafted:SetSize(14, 14)
+	b.crafted:SetPoint("TOPLEFT", -2, 2)
+	b.crafted:SetTexture("Interface\\Icons\\Trade_BlackSmithing")
+	addArrow(b)
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	b:SetScript("OnClick", slotClick)
+	b:SetScript("OnEnter", slotEnter)
+	b:SetScript("OnLeave", hideTooltip)
+	frame.slots[#frame.slots + 1] = b
+end
+
+local HAND = { [16] = "MAINHANDSLOT", [17] = "SECONDARYHANDSLOT" }
+
+function frame:Dress()
+	model:Undress()
+	for slotID, id in pairs(ns:Plan()) do
+		model:TryOn("item:" .. id, HAND[slotID])
+	end
+end
+
+function frame:Refresh()
+	local owned, standIns, total = 0, 0, 0
+	for _, b in ipairs(self.slots) do
+		local id = ns:Active(b.slot.id)
+		local coverage = id and ns:Coverage(b.slot.id)
+		b:SetItem(id)
+		b.empty:SetShown(not id)
+		markOwned(b.check, coverage, coverage == "alt")
+		b.icon:SetDesaturated(id ~= nil and not ns:Owned(id))
+		b.crafted:SetShown(id ~= nil and ns:Recipe(id) ~= nil)
+		if id then
+			total = total + 1
+			if coverage == "goal" then owned = owned + 1 end
+			if coverage == "alt" then standIns = standIns + 1 end
+		end
+	end
+	if standIns > 0 then
+		progress:SetFormattedText("Owned %d / %d  (+%d stand-in)", owned, total, standIns)
+	else
+		progress:SetFormattedText("Owned %d / %d", owned, total)
+	end
+	if flyout:IsShown() then flyout:Refresh() end
+	dropdown:GenerateMenu()
+	self:Dress()
+end
+
+frame:SetScript("OnShow", function(self)
+	self:SetPortraitToClassIcon(select(2, UnitClass("player")))
+	for _, b in ipairs(self.slots) do
+		if b.slot.relic then b.empty:SetTexture("Interface\\Paperdoll\\UI-PaperDoll-Slot-Relic") end
+	end
+	paintBackdrop()
+	model:SetUnit("player")
+	self:Refresh()
+	C_Timer.After(0, function() self:Dress() end)
+end)
+
+frame:SetScript("OnHide", function()
+	ns.search:Hide()
+end)

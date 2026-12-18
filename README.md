@@ -1,0 +1,30 @@
+# Forever Gearing Kit
+
+Plan gear sets for WoW Forever, search items by stats and track what you already own.
+
+## Features
+
+- Character sheet style window with your model wearing the planned set
+- Several named gear sets, like the Equipment Manager
+- Up to 2 stand-ins per slot for when best in slot is still far away
+- Item search by slot, armor type, quality, required level, source and up to 3 stats
+- Owned tracking across equipped gear, bags and bank
+- Stats panel with your stats wearing the set and the difference to current gear
+- Where to get each item, and crafting materials you have and need
+
+## Usage
+
+- `/fgk` toggles the window
+- `/fgk minimap` toggles the minimap button
+- Click an empty slot to search for it, click a filled slot to pick between best in slot and stand-ins
+- Right-click a slot to clear it
+- Bank items are counted after you visit the bank once
+
+## Requirements
+
+- [LibItemDB](https://www.curseforge.com/wow/addons/libitemdb)
+- [LibProfessionDB](https://www.curseforge.com/wow/addons/libprofessiondb) (optional, for crafting materials)
+
+## License
+
+GPL-3.0
