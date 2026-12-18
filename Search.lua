@@ -23,16 +23,26 @@ local filters = { text = "", usable = true, stats = {}, sources = {} }
 for _, kind in ipairs(ns.SOURCE_KINDS) do filters.sources[kind[1]] = true end
 for i = 1, STAT_ROWS do filters.stats[i] = {} end
 
-local index
+local index, byID
 
 local function buildIndex()
-	index = {}
+	index, byID = {}, {}
 	for _, item in ipairs(ns.DB:Search({ max = math.huge })) do
 		if ns.EQUIP_LOCS[item.equipLoc] then
 			item.reqLevel = ns.DB:GetRequiredLevel(item.id) or 0
 			index[#index + 1] = item
+			byID[item.id] = item
 		end
 	end
+end
+
+local function equippedItem()
+	local slotID = search.target
+	local item = slotID and byID[GetInventoryItemID("player", slotID)]
+	if not item or tContains(ns:Ranked(slotID), item.id) then return nil end
+	if slotID == 17 and ns:TwoHanded() then return nil end
+	if slotID == 16 and item.equipLoc == "INVTYPE_2HWEAPON" and ns:Selected(17) then return nil end
+	return item
 end
 
 local function statValue(item, key)
@@ -193,7 +203,7 @@ local function initRow(row, item)
 	end
 	row.item = item
 	row.icon:SetTexture(C_Item.GetItemIconByID(item.id))
-	row.name:SetText(item.name)
+	row.name:SetText(item == search.pinned and "|cff999999Equipped:|r " .. item.name or item.name)
 	local r, g, b = C_Item.GetItemQualityColor(item.quality)
 	row.name:SetTextColor(r, g, b)
 	local level = item.reqLevel > 0 and format("Req %d  ", item.reqLevel) or ""
@@ -236,6 +246,11 @@ function search:Run()
 	end)
 	local total = #results
 	for i = total, MAX_RESULTS + 1, -1 do results[i] = nil end
+	self.pinned = equippedItem()
+	if self.pinned then
+		tDeleteItem(results, self.pinned)
+		table.insert(results, 1, self.pinned)
+	end
 	if total == 0 then
 		count:SetText(explainEmpty(base, must))
 	else

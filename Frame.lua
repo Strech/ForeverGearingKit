@@ -311,10 +311,15 @@ function flyout:Open(slotButton)
 	self:Refresh()
 end
 
+local function equippedFor(slotID)
+	if ns:Active(slotID) or (slotID == 17 and ns:TwoHanded()) then return nil end
+	return GetInventoryItemID("player", slotID)
+end
+
 local function slotClick(self, mouse)
-	local id = ns:Active(self.slot.id)
-	if id and IsModifiedClick() then
-		HandleModifiedItemClick(ns.DB:GetLink(id))
+	local id, equipped = ns:Active(self.slot.id), equippedFor(self.slot.id)
+	if (id or equipped) and IsModifiedClick() then
+		HandleModifiedItemClick(ns.DB:GetLink(id or equipped))
 	elseif mouse == "RightButton" then
 		flyout:Hide()
 		ns:SetItem(self.slot.id, nil)
@@ -327,9 +332,13 @@ local function slotClick(self, mouse)
 end
 
 local function slotEnter(self)
-	local id = ns:Active(self.slot.id)
+	local id, equipped = ns:Active(self.slot.id), equippedFor(self.slot.id)
 	if id then
 		ns:ShowItemTooltip(self, id)
+	elseif equipped then
+		ns:ShowItemTooltip(self, equipped)
+		GameTooltip:AddLine("Equipped, not in set. Click to search", 0.6, 0.6, 0.6)
+		GameTooltip:Show()
 	else
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText(self.slot.name)
@@ -413,9 +422,12 @@ function frame:Refresh()
 	local owned, standIns, total = 0, 0, 0
 	for _, b in ipairs(self.slots) do
 		local id = ns:Active(b.slot.id)
+		local equipped = not id and equippedFor(b.slot.id) or nil
 		local coverage = id and ns:Coverage(b.slot.id)
-		b:SetItem(id)
-		b.empty:SetShown(not id)
+		b:SetItem(id or equipped)
+		b.empty:SetShown(not (id or equipped))
+		b.icon:SetAlpha(equipped and 0.6 or 1)
+		b.IconBorder:SetAlpha(equipped and 0.6 or 1)
 		markOwned(b.check, coverage, coverage == "alt")
 		b.icon:SetDesaturated(id ~= nil and not ns:Owned(id))
 		b.crafted:SetShown(id ~= nil and ns:Recipe(id) ~= nil)
