@@ -30,6 +30,7 @@ local function buildIndex()
 	for _, item in ipairs(ns.DB:Search({ max = math.huge })) do
 		if ns.EQUIP_LOCS[item.equipLoc] then
 			item.reqLevel = ns.DB:GetRequiredLevel(item.id) or 0
+			item.level = item.reqLevel > 0 and item.reqLevel or math.max(0, math.min(60, (item.itemLevel or 0) - 5))
 			index[#index + 1] = item
 			byID[item.id] = item
 		end
@@ -74,8 +75,8 @@ local function baseMatch(item)
 	if filters.slot == 17 and ns:TwoHanded() then return false end
 	if filters.armor and isArmorPiece(item) and item.subClassID ~= filters.armor then return false end
 	if filters.quality and item.quality < filters.quality then return false end
-	if filters.minLevel and item.reqLevel < filters.minLevel then return false end
-	if filters.maxLevel and item.reqLevel > filters.maxLevel then return false end
+	if filters.minLevel and item.level < filters.minLevel then return false end
+	if filters.maxLevel and item.level > filters.maxLevel then return false end
 	if filters.text ~= "" and not item.name:lower():find(filters.text, 1, true) then return false end
 	if not (allSources() or sourceMatch(item)) then return false end
 	return not filters.usable or ns:CanUse(item.id)
