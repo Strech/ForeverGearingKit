@@ -16,3 +16,4 @@ optional-dependencies:
 ignore:
   - README.md
   - screenshots
+  - spec
