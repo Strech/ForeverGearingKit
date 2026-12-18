@@ -23,6 +23,7 @@ Plan gear sets for WoW Forever, search items by stats and track what you already
 ## Requirements
 
 - [LibItemDB](https://www.curseforge.com/wow/addons/libitemdb)
+- [Ace3](https://www.curseforge.com/wow/addons/ace3), needed by LibItemDB
 - [LibProfessionDB](https://www.curseforge.com/wow/addons/libprofessiondb) (optional, for crafting materials)
 
 ## License
