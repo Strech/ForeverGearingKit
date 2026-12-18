@@ -11,12 +11,17 @@ Plan gear sets for WoW Forever, search items by stats and track what you already
 - Owned tracking across equipped gear, bags and bank
 - Stats panel with your stats wearing the set and the difference to current gear
 - Where to get each item, and crafting materials you have and need
+- Drop alerts when a set item shows up in loot, a group roll or a quest reward
 
 ## Usage
 
 - `/fgk` toggles the window
 - `/fgk minimap` toggles the minimap button
+- `/fgk alerts` places the drop alerts, drag the sample and right-click when done
+- `/fgk alerts on` / `/fgk alerts off` turns drop alerts on or off
+- `/fgk alerts test` / `/fgk alerts test alt` shows a test alert
 - Click an empty slot to search for it, click a filled slot to pick between best in slot and stand-ins
+- Drag items in the stand-in list to reorder them
 - Right-click a slot to clear it
 - Bank items are counted after you visit the bank once
 
