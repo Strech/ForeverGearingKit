@@ -29,3 +29,11 @@ Plan gear sets for WoW Forever, search items by stats and track what you already
 ## License
 
 GPL-3.0
+
+## Screenshots
+
+![Set with stats](screenshots/overview.png)
+
+![Stand-ins and search](screenshots/alternatives.png)
+
+![Where to get it and materials](screenshots/tooltip.png)
