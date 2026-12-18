@@ -496,8 +496,11 @@ end
 
 SLASH_FOREVERGEARINGKIT1 = "/fgk"
 SlashCmdList.FOREVERGEARINGKIT = function(msg)
-	if strtrim(msg) == "minimap" then
+	local command, rest = strtrim(msg):match("^(%S*)%s*(.-)$")
+	if command == "minimap" then
 		toggleMinimap()
+	elseif command == "alerts" then
+		ns:AlertsCommand(rest)
 	else
 		ns:Toggle()
 	end

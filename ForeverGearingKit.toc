@@ -20,3 +20,4 @@ Frame.lua
 Filter.lua
 Search.lua
 Stats.lua
+Alert.lua
