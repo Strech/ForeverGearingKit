@@ -8,6 +8,7 @@
 ## SavedVariablesPerCharacter: ForeverGearingKitDB
 ## IconTexture: Interface\Icons\INV_Chest_Plate06
 ## X-License: GPL-3.0
+## X-Curse-Project-ID: 1884066
 
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
