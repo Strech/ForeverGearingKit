@@ -15,5 +15,7 @@ optional-dependencies:
 
 ignore:
   - README.md
+  - AGENTS.md
+  - CLAUDE.md
   - screenshots
   - spec
