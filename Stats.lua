@@ -13,6 +13,13 @@ local PRIMARY = {
 	ITEM_MOD_SPIRIT_SHORT = 5,
 }
 local SKIP = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = true }
+local RESIST_ICONS = {
+	RESISTANCE2_NAME = { 0, 0.11328125 },
+	RESISTANCE3_NAME = { 0.11328125, 0.2265625 },
+	RESISTANCE4_NAME = { 0.33984375, 0.453125 },
+	RESISTANCE5_NAME = { 0.453125, 0.56640625 },
+	RESISTANCE6_NAME = { 0.2265625, 0.33984375 },
+}
 
 local stats = CreateFrame("Frame", "ForeverGearingKitStats", ns.frame, "ButtonFrameTemplate")
 ns.stats = stats
@@ -39,6 +46,10 @@ local function row(i)
 	r.stripe = r:CreateTexture(nil, "BACKGROUND")
 	r.stripe:SetAllPoints()
 	r.stripe:SetAtlas("UI-Character-Info-Line-Bounce2")
+	r.icon = r:CreateTexture(nil, "ARTWORK")
+	r.icon:SetSize(18, 18)
+	r.icon:SetPoint("LEFT", 9, 0)
+	r.icon:SetTexture("Interface\\PaperDollInfoFrame\\UI-Character-ResistanceIcons")
 	r.label = r:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 	r.delta = r:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	r.delta:SetPoint("RIGHT", -8, 0)
@@ -50,7 +61,7 @@ local function row(i)
 	return r
 end
 
-local function place(r, y, header, striped)
+local function place(r, y, header, striped, icon)
 	r:ClearAllPoints()
 	r:SetPoint("TOP", 0, y)
 	r:SetHeight(header and HEADER_HEIGHT or ROW_HEIGHT)
@@ -61,9 +72,11 @@ local function place(r, y, header, striped)
 		r.label:SetPoint("CENTER", 0, 1)
 		r.label:SetFontObject("GameFontHighlight")
 	else
-		r.label:SetPoint("LEFT", 11, 0)
+		r.label:SetPoint("LEFT", icon and 32 or 11, 0)
 		r.label:SetFontObject("GameFontNormal")
 	end
+	r.icon:SetShown(icon ~= nil)
+	if icon then r.icon:SetTexCoord(0, 1, icon[1], icon[2]) end
 	r.value:SetShown(not header)
 	r.delta:SetShown(not header)
 	r:Show()
@@ -140,9 +153,9 @@ function stats:Refresh()
 			i, n = i + 1, n + 1
 			local r = row(i)
 			local delta = after - before
-			place(r, y, false, n % 2 == 1)
+			place(r, y, false, n % 2 == 1, RESIST_ICONS[key])
 			y = y - ROW_HEIGHT
-			r.label:SetText(entry[1] .. ":")
+			r.label:SetText((RESIST_ICONS[key] and entry[1]:gsub(" Resistance$", "") or entry[1]) .. ":")
 			r.value:SetText(number(key, (base or before) + delta))
 			if delta > 0 then
 				r.delta:SetText(GREEN_FONT_COLOR:WrapTextInColorCode("+" .. number(key, delta)))
