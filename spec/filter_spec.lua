@@ -67,6 +67,25 @@ describe("Filter.select", function()
 			assert.are.same({ "Living", "Mantle" }, names(Filter.select(healing, stats)))
 		end)
 	end)
+
+	context("when all stats is required", function()
+		local stats = { { key = Filter.ALL_STATS, required = true }, {}, {} }
+		local all = function(value)
+			return {
+				ITEM_MOD_STRENGTH_SHORT = value, ITEM_MOD_AGILITY_SHORT = value, ITEM_MOD_STAMINA_SHORT = value,
+				ITEM_MOD_INTELLECT_SHORT = value, ITEM_MOD_SPIRIT_SHORT = value,
+			}
+		end
+		local enchants = {
+			item("Stamina", { ITEM_MOD_STAMINA_SHORT = 9 }),
+			item("Minor Stats", all(1)),
+			item("Greater Stats", all(4)),
+		}
+
+		it("keeps only items with every primary stat ranked by the lowest", function()
+			assert.are.same({ "Greater Stats", "Minor Stats" }, names(Filter.select(enchants, stats)))
+		end)
+	end)
 end)
 
 describe("Filter.level", function()
@@ -84,5 +103,44 @@ describe("Filter.level", function()
 
 	it("never goes below zero", function()
 		assert.are.equal(0, Filter.level(0, 3))
+	end)
+end)
+
+describe("Filter.group", function()
+	local order = {
+		{ "Stamina", "ITEM_MOD_STAMINA_SHORT", "Sta", "Attributes" },
+		{ "Healing", "ITEM_MOD_SPELL_HEALING_DONE", "Heal", "Spell" },
+		{ "Armor", "RESISTANCE0_NAME", "Armor", "Defense" },
+		{ "Fire Resistance", "RESISTANCE2_NAME", "FR", "Resistances" },
+	}
+
+	local function rows(list)
+		local result = {}
+		for i, row in ipairs(list) do result[i] = row.header and ("# " .. row.header) or row.name end
+		return result
+	end
+
+	it("puts each enchant under the group of its first stat", function()
+		local list = Filter.group({
+			item("Fire", { RESISTANCE2_NAME = 15 }),
+			item("Heal", { ITEM_MOD_SPELL_HEALING_DONE = 24 }),
+			item("Sta and Armor", { RESISTANCE0_NAME = 8, ITEM_MOD_STAMINA_SHORT = 1 }),
+		}, order)
+		assert.are.same({ "# Attributes", "Sta and Armor", "# Spell", "Heal", "# Resistances", "Fire" }, rows(list))
+	end)
+
+	it("keeps order within a group", function()
+		local list = Filter.group({ item("Big", { ITEM_MOD_STAMINA_SHORT = 9 }), item("Small", { ITEM_MOD_STAMINA_SHORT = 3 }) }, order)
+		assert.are.same({ "# Attributes", "Big", "Small" }, rows(list))
+	end)
+
+	it("puts health under Defense and mana under Spell", function()
+		local list = Filter.group({ item("Mana", { ITEM_MOD_MANA = 150 }), item("Health", { ITEM_MOD_HEALTH = 100 }) }, order)
+		assert.are.same({ "# Spell", "Mana", "# Defense", "Health" }, rows(list))
+	end)
+
+	it("puts enchants without stats under Special last", function()
+		local list = Filter.group({ item("Crusader", {}), item("Fire", { RESISTANCE2_NAME = 15 }) }, order)
+		assert.are.same({ "# Resistances", "Fire", "# Special", "Crusader" }, rows(list))
 	end)
 end)

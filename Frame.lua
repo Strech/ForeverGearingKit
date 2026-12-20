@@ -67,8 +67,8 @@ StaticPopupDialogs.FOREVERGEARINGKIT_DELETE_SET = {
 }
 
 local dropdown = CreateFrame("DropdownButton", nil, frame, "WowStyle1DropdownTemplate")
-dropdown:SetPoint("TOPLEFT", 64, -32)
-dropdown:SetWidth(112)
+dropdown:SetPoint("TOPLEFT", 92, -32)
+dropdown:SetWidth(104)
 dropdown:SetupMenu(function(_, root)
 	if not ns.db then return end
 	for index, set in ipairs(ns.db.sets) do
@@ -278,7 +278,7 @@ end
 
 local function fillRank(slotID, list)
 	local search = ns.search
-	if not (search:IsShown() and search.target == slotID) then return end
+	if not (search:IsShown() and search.mode == "items" and search.target == slotID) then return end
 	return search.alt and #list + 1 or 1
 end
 
@@ -374,6 +374,85 @@ local function addArrow(b)
 	b.arrow = arrow
 end
 
+local function enchantIcon(entry)
+	if entry and entry.itemId then return C_Item.GetItemIconByID(entry.itemId) end
+	return entry and entry.recipeId and C_Spell.GetSpellTexture(entry.recipeId) or "Interface\\Icons\\Trade_Engraving"
+end
+
+local function setEnchantShown(button, entry)
+	local planned = entry ~= nil
+	local shade = planned and 1 or 0.45
+	button.icon:SetTexture(enchantIcon(entry))
+	for _, texture in ipairs({ button.icon, button.border, button.background }) do
+		texture:SetDesaturated(not planned)
+		texture:SetVertexColor(shade, shade, shade)
+	end
+end
+
+local function enchantClick(self, mouse)
+	if mouse == "RightButton" then
+		ns:SetEnchant(self:GetParent().slot.id, nil)
+	else
+		ns.search:OpenEnchant(self:GetParent().slot.id)
+	end
+end
+
+local function enchantEnter(self)
+	local slotID = self:GetParent().slot.id
+	local entry = ns:Enchant(slotID)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	if entry then
+		GameTooltip:SetText(ns.EnchantText(entry))
+		ns:AddEnchantLines(entry, slotID)
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("Click: change  Right-click: clear", 0.6, 0.6, 0.6)
+	else
+		GameTooltip:SetText("Enchant")
+		GameTooltip:AddLine("Click to search enchants", 1, 1, 1)
+	end
+	GameTooltip:Show()
+end
+
+local function addEnchant(b)
+	if not ns.ENCHANT_SLOTS[b.slot.id] then return end
+	local button = CreateFrame("Button", nil, b)
+	button:SetSize(31, 31)
+	button:SetScale(0.95)
+	if b.slot.side == "bottom" then
+		button:SetPoint("BOTTOM", b.arrow, "TOP", 0, 0)
+	elseif b.slot.side == "right" then
+		button:SetPoint("RIGHT", b.arrow, "LEFT", 0, 0)
+	else
+		button:SetPoint("LEFT", b.arrow, "RIGHT", 0, 0)
+	end
+	button.background = button:CreateTexture(nil, "BACKGROUND")
+	button.background:SetSize(20, 20)
+	button.background:SetPoint("TOPLEFT", 7, -5)
+	button.background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+	button.icon = button:CreateTexture(nil, "ARTWORK")
+	button.icon:SetSize(17, 17)
+	button.icon:SetPoint("TOPLEFT", 7, -6)
+	button.icon:SetTexCoord(0.12, 0.88, 0.12, 0.88)
+	local mask = button:CreateMaskTexture()
+	mask:SetAllPoints(button.icon)
+	mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	button.icon:AddMaskTexture(mask)
+	button.border = button:CreateTexture(nil, "OVERLAY")
+	button.border:SetSize(53, 53)
+	button.border:SetPoint("TOPLEFT", 0, 0)
+	button.border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+	button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+	button.check = button:CreateTexture(nil, "OVERLAY", nil, 7)
+	button.check:SetSize(16, 16)
+	button.check:SetPoint("TOPLEFT", 18, -15)
+	button.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	button:SetScript("OnClick", enchantClick)
+	button:SetScript("OnEnter", enchantEnter)
+	button:SetScript("OnLeave", hideTooltip)
+	b.enchant = button
+end
+
 frame.slots = {}
 local counts = { left = 0, right = 0, bottom = 0 }
 for _, slot in ipairs(ns.SLOTS) do
@@ -402,11 +481,22 @@ for _, slot in ipairs(ns.SLOTS) do
 	b.crafted:SetPoint("TOPLEFT", -2, 2)
 	b.crafted:SetTexture("Interface\\Icons\\Trade_BlackSmithing")
 	addArrow(b)
+	addEnchant(b)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	b:SetScript("OnClick", slotClick)
 	b:SetScript("OnEnter", slotEnter)
 	b:SetScript("OnLeave", hideTooltip)
 	frame.slots[#frame.slots + 1] = b
+end
+
+function frame:MarkEnchant()
+	local search = ns.search
+	for _, b in ipairs(self.slots) do
+		if b.enchant then
+			local open = search:IsShown() and search.mode == "enchant" and search.target == b.slot.id
+			if open then b.enchant:LockHighlight() else b.enchant:UnlockHighlight() end
+		end
+	end
 end
 
 local HAND = { [16] = "MAINHANDSLOT", [17] = "SECONDARYHANDSLOT" }
@@ -431,6 +521,12 @@ function frame:Refresh()
 		markOwned(b.check, coverage, coverage == "alt")
 		b.icon:SetDesaturated(id ~= nil and not ns:Owned(id))
 		b.crafted:SetShown(id ~= nil and ns:Recipe(id) ~= nil)
+		if b.enchant then
+			local entry = ns:Enchant(b.slot.id)
+			b.enchant:SetShown(ns:EnchantSlots(b.slot.id) ~= nil)
+			setEnchantShown(b.enchant, entry)
+			b.enchant.check:SetShown(entry ~= nil and ns:AppliedEnchant(b.slot.id) == entry.id)
+		end
 		if id then
 			total = total + 1
 			if coverage == "goal" then owned = owned + 1 end

@@ -20,6 +20,7 @@ search.Inset:SetPoint("BOTTOMRIGHT", -6, 26)
 
 local filters = { text = "", usable = true, stats = {}, sources = {} }
 for _, kind in ipairs(ns.SOURCE_KINDS) do filters.sources[kind[1]] = true end
+for _, kind in ipairs(ns.ENCHANT_KINDS) do filters.sources[kind[1]] = true end
 for i = 1, STAT_ROWS do filters.stats[i] = {} end
 
 local index, byID
@@ -49,19 +50,27 @@ local function isArmorPiece(item)
 	return item.classID == 4 and item.subClassID >= 1 and item.subClassID <= 4 and item.equipLoc ~= "INVTYPE_CLOAK"
 end
 
+local function kindList()
+	return search.mode == "enchant" and ns.ENCHANT_KINDS or ns.SOURCE_KINDS
+end
+
 local function allSources()
-	for _, enabled in pairs(filters.sources) do
-		if not enabled then return false end
+	for _, kind in ipairs(kindList()) do
+		if not filters.sources[kind[1]] then return false end
 	end
 	return true
 end
 
-local function sourceMatch(item)
-	item.sources = item.sources or ns:SourceKinds(item.id)
-	for kind in pairs(item.sources) do
+local function kindsMatch(kinds)
+	for kind in pairs(kinds) do
 		if filters.sources[kind] then return true end
 	end
 	return false
+end
+
+local function sourceMatch(item)
+	item.sources = item.sources or ns:SourceKinds(item.id)
+	return kindsMatch(item.sources)
 end
 
 local function baseMatch(item)
@@ -116,8 +125,43 @@ local function statText(item)
 	return table.concat(parts, "  ")
 end
 
+local function enchantMatch(entry, text)
+	if filters.text ~= "" then
+		local haystack = (text .. " " .. (entry.name or "") .. " " .. ns.EnchantDescription(entry)):lower()
+		if not haystack:find(filters.text, 1, true) then return false end
+	end
+	return allSources() or kindsMatch(ns:EnchantKinds(entry))
+end
+
+local function enchantRows()
+	local slotID, planned = search.target, ns:CurrentSet().enchants[search.target]
+	local applied = ns:AppliedEnchant(slotID)
+	local list, pinned = {}, nil
+	for _, entry in ipairs(ns:Enchants(slotID)) do
+		local text = ns.EnchantText(entry)
+		local row = { enchant = entry, id = entry.id, name = text, stats = entry.stats or {}, itemLevel = 0 }
+		if entry.id == applied and entry.id ~= planned then
+			pinned = row
+		elseif enchantMatch(entry, text) then
+			list[#list + 1] = row
+		end
+	end
+	return list, pinned
+end
+
+local function enchantEnter(row)
+	local entry = row.item.enchant
+	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+	GameTooltip:SetText(ns.EnchantText(entry))
+	ns:AddEnchantLines(entry, search.target)
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine("Click: plan this enchant", 0.6, 0.6, 0.6)
+	GameTooltip:Show()
+end
+
 local function rowClick(row, mouse)
 	local item = row.item
+	if item.enchant then return ns:SetEnchant(search.target, item.id) end
 	if IsModifiedClick() then
 		HandleModifiedItemClick(item.link)
 	elseif mouse == "RightButton" or search.alt then
@@ -128,12 +172,13 @@ local function rowClick(row, mouse)
 end
 
 local function rowEnter(row)
+	if row.item.enchant then return enchantEnter(row) end
 	ns:ShowItemTooltip(row, row.item.id)
 	GameTooltip:AddLine(search.alt and "Click: add alternative" or "Click: set as goal  Right-click: add alternative", 0.6, 0.6, 0.6)
 	GameTooltip:Show()
 end
 
-local function initRow(row, item)
+local function buildRow(row)
 	if not row.icon then
 		row.icon = row:CreateTexture(nil, "ARTWORK")
 		row.icon:SetSize(30, 30)
@@ -158,6 +203,38 @@ local function initRow(row, item)
 		row:SetScript("OnEnter", rowEnter)
 		row:SetScript("OnLeave", GameTooltip_Hide)
 	end
+end
+
+local function initEnchant(row, data)
+	buildRow(row)
+	row.item = data
+	local entry = data.enchant
+	row.icon:SetTexture(entry.itemId and C_Item.GetItemIconByID(entry.itemId) or "Interface\\Icons\\Trade_Engraving")
+	row.name:SetText(data == search.pinned and "|cff999999Applied:|r " .. data.name or data.name)
+	row.name:SetTextColor(1, 1, 1)
+	local where = ns:KindNames(ns:EnchantKinds(entry), ns.ENCHANT_KINDS)
+	if entry.source == "craft" then
+		local skill = LibStub("LibProfessionDB-1.0"):GetRequiredSkill(entry.profId, entry.recipeId)
+		row.info:SetText(format("Enchanting %d  %s", skill or 0, where))
+	else
+		row.info:SetText(format("%s  %s", entry.itemId and ns.DB:GetName(entry.itemId) or "", where))
+	end
+	row.check:SetShown(ns:CurrentSet().enchants[search.target] == entry.id)
+end
+
+local function initHeader(frame, data)
+	if not frame.label then
+		frame.background = frame:CreateTexture(nil, "BACKGROUND")
+		frame.background:SetAllPoints()
+		frame.background:SetAtlas("UI-Character-Info-Title")
+		frame.label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		frame.label:SetPoint("CENTER", 0, 1)
+	end
+	frame.label:SetText(data.header)
+end
+
+local function initRow(row, item)
+	buildRow(row)
 	row.item = item
 	row.icon:SetTexture(C_Item.GetItemIconByID(item.id))
 	row.name:SetText(item == search.pinned and "|cff999999Equipped:|r " .. item.name or item.name)
@@ -175,14 +252,33 @@ local scrollBar = CreateFrame("EventFrame", nil, search.Inset, "MinimalScrollBar
 scrollBar:SetPoint("TOPLEFT", scrollBox, "TOPRIGHT", 4, 0)
 scrollBar:SetPoint("BOTTOMLEFT", scrollBox, "BOTTOMRIGHT", 4, 0)
 local view = CreateScrollBoxListLinearView()
-view:SetElementExtent(36)
-view:SetElementInitializer("Button", initRow)
+view:SetElementExtentCalculator(function(_, data) return data.header and 30 or 36 end)
+view:SetElementFactory(function(factory, data)
+	if data.header then
+		factory("Frame", initHeader)
+	elseif data.enchant then
+		factory("Button", initEnchant)
+	else
+		factory("Button", initRow)
+	end
+end)
 ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
 
 local count = search:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 count:SetPoint("BOTTOMLEFT", 14, 9)
 
+function search:RunEnchants()
+	local list, pinned = enchantRows()
+	local selected = ns.Filter.select(list, filters.stats)
+	local results = ns.Filter.group(selected, ns.STATS)
+	self.pinned = pinned
+	if pinned then table.insert(results, 1, pinned) end
+	count:SetText(#selected == 0 and "No enchant matches" or format("%d enchants", #selected))
+	scrollBox:SetDataProvider(CreateDataProvider(results), ScrollBoxConstants.RetainScrollPosition)
+end
+
 function search:Run()
+	if self.mode == "enchant" then return self:RunEnchants() end
 	if not index then buildIndex() end
 	local base = {}
 	for _, item in ipairs(index) do
@@ -218,8 +314,8 @@ local function dropdown(width, build)
 	local d = CreateFrame("DropdownButton", nil, search, "WowStyle1DropdownTemplate")
 	d:SetWidth(width)
 	d:SetupMenu(function(_, root)
-		build(root, function(text, get, set)
-			root:CreateRadio(text, get, function()
+		build(root, function(text, get, set, parent)
+			(parent or root):CreateRadio(text, get, function()
 				set()
 				search:Refresh()
 			end)
@@ -263,7 +359,7 @@ usable:SetScript("OnClick", function(self)
 	filters.usable = self:GetChecked()
 	search:Refresh()
 end)
-label("Usable", usable, 2)
+local usableLabel = label("Usable", usable, 2)
 
 local slotDropdown = dropdown(150, function(root, radio)
 	radio("Any slot", function() return filters.slot == nil end, function() filters.slot, search.target = nil, nil end)
@@ -307,17 +403,17 @@ sourcesButton:SetSize(150, 24)
 sourcesButton:SetPoint("TOPLEFT", qualityDropdown, "BOTTOMLEFT", 0, -6)
 
 local function updateSourcesText()
-	local on = 0
-	for _, kind in ipairs(ns.SOURCE_KINDS) do
+	local list, on = kindList(), 0
+	for _, kind in ipairs(list) do
 		if filters.sources[kind[1]] then on = on + 1 end
 	end
-	sourcesButton:SetText(on == #ns.SOURCE_KINDS and "Sources: all" or format("Sources: %d of %d", on, #ns.SOURCE_KINDS))
+	sourcesButton:SetText(on == #list and "Sources: all" or format("Sources: %d of %d", on, #list))
 end
 updateSourcesText()
 
 sourcesButton:SetScript("OnClick", function(self)
 	MenuUtil.CreateContextMenu(self, function(_, root)
-		for _, kind in ipairs(ns.SOURCE_KINDS) do
+		for _, kind in ipairs(kindList()) do
 			root:CreateCheckbox(kind[2], function() return filters.sources[kind[1]] end, function()
 				filters.sources[kind[1]] = not filters.sources[kind[1]]
 				updateSourcesText()
@@ -333,15 +429,14 @@ local previous = sourcesButton
 for i = 1, STAT_ROWS do
 	local stat = filters.stats[i]
 	local statDropdown = dropdown(170, function(root, radio)
-		root:SetScrollMode(420)
 		radio("Any stat", function() return stat.key == nil end, function() stat.key = nil end)
-		local group
+		local group, submenu
 		for _, entry in ipairs(ns.STATS) do
 			if entry[4] ~= group then
 				group = entry[4]
-				root:CreateTitle(group)
+				submenu = root:CreateButton(group)
 			end
-			radio(entry[1], function() return stat.key == entry[2] end, function() stat.key = entry[2] end)
+			radio(entry[1], function() return stat.key == entry[2] end, function() stat.key = entry[2] end, submenu)
 		end
 	end)
 	statDropdown:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -4)
@@ -377,13 +472,43 @@ end
 
 search:SetScript("OnHide", function()
 	if ns.frame.flyout:IsShown() then ns.frame.flyout:Refresh() end
+	ns.frame:MarkEnchant()
 end)
 
+local ITEM_WIDGETS = { slotDropdown, armorDropdown, qualityDropdown, levelLabel, minLevel, dash, maxLevel, usable, usableLabel }
+
+local function setMode(mode)
+	if search.mode ~= mode then nameBox:SetText("") end
+	search.mode = mode
+	local items = mode == "items"
+	for _, widget in ipairs(ITEM_WIDGETS) do widget:SetShown(items) end
+	sourcesButton:ClearAllPoints()
+	if items then
+		sourcesButton:SetPoint("TOPLEFT", qualityDropdown, "BOTTOMLEFT", 0, -6)
+	else
+		sourcesButton:SetPoint("TOPLEFT", nameBox, "BOTTOMLEFT", -6, -6)
+	end
+	updateSourcesText()
+	search.Inset:SetPoint("TOPLEFT", 4, items and -246 or -186)
+end
+
+function search:OpenEnchant(slotID)
+	setMode("enchant")
+	self.target, self.alt = slotID, nil
+	self:SetTitle("Enchant: " .. ns.SLOT_BY_ID[slotID].name)
+	self:Show()
+	self:Run()
+	ns.frame:MarkEnchant()
+	if ns.frame.flyout:IsShown() then ns.frame.flyout:Refresh() end
+end
+
 function search:Open(slotID, alt)
+	setMode("items")
 	filters.slot, self.target, self.alt = slotID, slotID, alt
 	self:SetTitle(alt and ("Alternative: " .. ns.SLOT_BY_ID[slotID].name) or "Search")
 	slotDropdown:GenerateMenu()
 	self:Show()
 	self:Run()
 	if ns.frame.flyout:IsShown() then ns.frame.flyout:Refresh() end
+	ns.frame:MarkEnchant()
 end

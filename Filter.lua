@@ -11,7 +11,15 @@ function Filter.level(reqLevel, itemLevel)
 	return math.max(0, math.min(Filter.MAX_LEVEL, (itemLevel or 0) - 5))
 end
 
+Filter.ALL_STATS = "ALL_STATS"
+local PRIMARY = { "ITEM_MOD_STRENGTH_SHORT", "ITEM_MOD_AGILITY_SHORT", "ITEM_MOD_STAMINA_SHORT", "ITEM_MOD_INTELLECT_SHORT", "ITEM_MOD_SPIRIT_SHORT" }
+
 function Filter.statValue(item, key)
+	if key == Filter.ALL_STATS then
+		local lowest = math.huge
+		for _, primary in ipairs(PRIMARY) do lowest = math.min(lowest, tonumber(item.stats[primary]) or 0) end
+		return lowest
+	end
 	return tonumber(item.stats[key]) or 0
 end
 
@@ -70,4 +78,41 @@ function Filter.select(items, stats)
 		return a.name < b.name
 	end)
 	return results
+end
+
+local EXTRA_GROUPS = { ITEM_MOD_HEALTH = "Defense", ITEM_MOD_MANA = "Spell" }
+Filter.SPECIAL = "Special"
+
+function Filter.category(stats, order)
+	for _, entry in ipairs(order) do
+		if tonumber(stats[entry[2]]) then return entry[4] end
+	end
+	for key, group in pairs(EXTRA_GROUPS) do
+		if stats[key] then return group end
+	end
+	return Filter.SPECIAL
+end
+
+function Filter.group(results, order)
+	local groups, names = {}, {}
+	for _, entry in ipairs(order) do
+		if not groups[entry[4]] then
+			groups[entry[4]] = {}
+			names[#names + 1] = entry[4]
+		end
+	end
+	groups[Filter.SPECIAL] = {}
+	names[#names + 1] = Filter.SPECIAL
+	for _, item in ipairs(results) do
+		local group = groups[Filter.category(item.stats, order)]
+		group[#group + 1] = item
+	end
+	local list = {}
+	for _, name in ipairs(names) do
+		if #groups[name] > 0 then
+			list[#list + 1] = { header = name }
+			for _, item in ipairs(groups[name]) do list[#list + 1] = item end
+		end
+	end
+	return list
 end

@@ -31,6 +31,7 @@ for _, slot in ipairs(ns.SLOTS) do
 end
 
 ns.STATS = {
+	{ "All Stats", "ALL_STATS", "All", "Attributes" },
 	{ "Stamina", "ITEM_MOD_STAMINA_SHORT", "Sta", "Attributes" },
 	{ "Strength", "ITEM_MOD_STRENGTH_SHORT", "Str", "Attributes" },
 	{ "Agility", "ITEM_MOD_AGILITY_SHORT", "Agi", "Attributes" },
@@ -142,7 +143,7 @@ function ns:SelectSet(index)
 end
 
 local function newSet(name)
-	return { name = name, items = {}, alts = {}, selected = {} }
+	return { name = name, items = {}, alts = {}, selected = {}, enchants = {} }
 end
 
 function ns:NewSet(name)
@@ -248,6 +249,79 @@ function ns:RemoveAlt(slotID, index)
 	table.remove(self:Alts(slotID), index)
 	self:CurrentSet().selected[slotID] = nil
 	self:Changed()
+end
+
+ns.ENCHANT_SLOTS = {
+	[1] = "HEAD", [3] = "SHOULDER", [15] = "BACK", [5] = "CHEST", [9] = "WRIST",
+	[10] = "HANDS", [7] = "LEGS", [8] = "FEET", [16] = "WEAPON1H", [17] = "WEAPON1H",
+}
+
+local function professions()
+	return LibStub("LibProfessionDB-1.0", true)
+end
+
+function ns:EnchantSlots(slotID)
+	local base = self.ENCHANT_SLOTS[slotID]
+	if not base or not professions() then return nil end
+	if slotID < 16 then return { base } end
+	if slotID == 17 and self:TwoHanded() then return nil end
+	local id = self:Active(slotID) or GetInventoryItemID("player", slotID)
+	if slotID == 17 and not id then return { "WEAPON1H", "SHIELD" } end
+	local equipLoc = id and (select(5, self.DB:GetInfo(id)) or select(4, C_Item.GetItemInfoInstant(id)))
+	if slotID == 16 then
+		return equipLoc == "INVTYPE_2HWEAPON" and { "WEAPON1H", "WEAPON2H" } or { "WEAPON1H" }
+	end
+	if equipLoc == "INVTYPE_SHIELD" then return { "SHIELD" } end
+	if equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONOFFHAND" then return { "WEAPON1H" } end
+end
+
+local function enchantText(entry)
+	return entry.effect or entry.name or ("Enchant " .. entry.id)
+end
+ns.EnchantText = enchantText
+
+function ns:Enchants(slotID)
+	local slots, list, seen = self:EnchantSlots(slotID), {}, {}
+	for _, key in ipairs(slots or {}) do
+		for _, entry in ipairs(professions():EnchantsForSlot(key)) do
+			if not seen[entry.id] then
+				seen[entry.id] = true
+				list[#list + 1] = entry
+			end
+		end
+	end
+	table.sort(list, function(a, b) return enchantText(a) < enchantText(b) end)
+	return list
+end
+
+function ns.EnchantDescription(entry)
+	if not entry.recipeId then return "" end
+	if not C_Spell.IsSpellDataCached(entry.recipeId) then C_Spell.RequestLoadSpellData(entry.recipeId) end
+	return C_Spell.GetSpellDescription(entry.recipeId) or ""
+end
+
+function ns:Enchant(slotID)
+	local id = self:CurrentSet().enchants[slotID]
+	if not id then return nil end
+	for _, entry in ipairs(self:Enchants(slotID)) do
+		if entry.id == id then return entry end
+	end
+end
+
+function ns:SetEnchant(slotID, enchantID)
+	self:CurrentSet().enchants[slotID] = enchantID
+	self:Changed()
+end
+
+function ns:AppliedEnchant(slotID)
+	local link = GetInventoryItemLink("player", slotID)
+	local id = link and tonumber(link:match("item:%d+:(%d+)"))
+	return id ~= 0 and id or nil
+end
+
+function ns:EnchantStats(enchantID)
+	local entry = enchantID and professions() and professions():GetEnchant(enchantID)
+	return entry and entry.stats
 end
 
 function ns:Coverage(slotID)
@@ -370,6 +444,38 @@ local function addMaterials(recipe)
 	end
 end
 
+function ns:AddEnchantLines(entry, slotID)
+	if entry.name and entry.name ~= entry.effect then GameTooltip:AddLine(entry.name, 1, 1, 1) end
+	local description = ns.EnchantDescription(entry)
+	if description ~= "" then GameTooltip:AddLine(description, 1, 0.82, 0, true) end
+	if slotID then
+		if self:AppliedEnchant(slotID) == entry.id then
+			GameTooltip:AddLine("Applied", 0.1, 1, 0.1)
+		else
+			GameTooltip:AddLine("Not applied yet", 0.6, 0.6, 0.6)
+		end
+	end
+	local db = professions()
+	if entry.source == "craft" then
+		addMaterials({ profession = entry.profId, skill = db:GetRequiredSkill(entry.profId, entry.recipeId), reagents = db:GetReagents(entry.profId, entry.recipeId) or {} })
+	elseif entry.itemId then
+		local have = C_Item.GetItemCount(entry.itemId, true)
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddDoubleLine("Applied with: " .. (self.DB:GetName(entry.itemId) or ("item " .. entry.itemId)), format("%d/1", have), 1, 0.82, 0, have > 0 and 0.1 or 1, have > 0 and 1 or 0.3, have > 0 and 0.1 or 0.3)
+		for _, line in ipairs(self:SourceLines(entry.itemId, 3)) do GameTooltip:AddLine(line, 1, 1, 1) end
+	end
+	local formula = entry.source == "craft" and db:GetRecipeItem(entry.recipeId)
+	if entry.source == "craft" then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("Where to get it:", 1, 0.82, 0)
+		if self:EnchantKinds(entry).trainer then GameTooltip:AddLine("Trainer", 1, 1, 1) end
+	end
+	if formula then
+		GameTooltip:AddLine("Formula: " .. (self.DB:GetName(formula) or ("item " .. formula)), 1, 1, 1)
+		for _, line in ipairs(self:SourceLines(formula, 3)) do GameTooltip:AddLine(line, 1, 1, 1) end
+	end
+end
+
 ns.SOURCE_KINDS = {
 	{ "dungeon", "Dungeon" },
 	{ "raid", "Raid" },
@@ -413,6 +519,43 @@ function ns:SourceKinds(id)
 	return kinds
 end
 
+ns.ENCHANT_KINDS = { { "trainer", "Trainer" } }
+for _, kind in ipairs(ns.SOURCE_KINDS) do
+	if kind[1] ~= "crafted" then ns.ENCHANT_KINDS[#ns.ENCHANT_KINDS + 1] = kind end
+end
+
+local RECIPE_KIND = { trainer = "trainer", vendor = "vendor", quest = "quest", drop = "world", container = "world" }
+local enchantKinds = {}
+
+function ns:EnchantKinds(entry)
+	if enchantKinds[entry] then return enchantKinds[entry] end
+	local db, kinds = professions(), {}
+	if entry.source == "craft" then
+		local recipeKinds = db:GetRecipeSourceKinds(entry.recipeId) or {}
+		if recipeKinds.trainer or db:GetAcquireMethod(entry.recipeId) == 1 then kinds.trainer = true end
+		local formula = db:GetRecipeItem(entry.recipeId)
+		if formula then
+			for kind in pairs(self:SourceKinds(formula)) do kinds[kind] = true end
+		else
+			for kind in pairs(recipeKinds) do kinds[RECIPE_KIND[kind] or "unknown"] = true end
+		end
+	elseif entry.itemId then
+		for kind in pairs(self:SourceKinds(entry.itemId)) do kinds[kind] = true end
+	end
+	kinds.unknown = nil
+	if not next(kinds) then kinds.unknown = true end
+	enchantKinds[entry] = kinds
+	return kinds
+end
+
+function ns:KindNames(kinds, list)
+	local names = {}
+	for _, kind in ipairs(list) do
+		if kinds[kind[1]] then names[#names + 1] = kind[2] end
+	end
+	return table.concat(names, ", ")
+end
+
 function ns:ShowItemTooltip(owner, itemID)
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:SetItemByID(itemID)
@@ -444,6 +587,7 @@ function events:PLAYER_LOGIN()
 	for _, set in ipairs(db.sets) do
 		set.alts = set.alts or {}
 		set.selected = set.selected or {}
+		set.enchants = set.enchants or {}
 	end
 	db.current = math.min(db.current or 1, #db.sets)
 	db.owned = db.owned or {}
