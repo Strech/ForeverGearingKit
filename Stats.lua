@@ -2,9 +2,9 @@ local _, ns = ...
 
 local ROW_HEIGHT = 23
 local HEADER_HEIGHT = 40
-local WIDTH = 240
-local HEIGHT = 500
+local WIDTH = 233
 local TOP = -30
+local OVERLAP = 4
 local PRIMARY = {
 	ITEM_MOD_STRENGTH_SHORT = 1,
 	ITEM_MOD_AGILITY_SHORT = 2,
@@ -21,18 +21,22 @@ local RESIST_ICONS = {
 	RESISTANCE6_NAME = { 0.2265625, 0.33984375 },
 }
 
-local stats = CreateFrame("Frame", "ForeverGearingKitStats", ns.frame, "ButtonFrameTemplate")
+local frame = ns.frame
+local stats = CreateFrame("Frame", "ForeverGearingKitStats", frame, "ButtonFrameTemplate")
 ns.stats = stats
 ButtonFrameTemplate_HidePortrait(stats)
 ButtonFrameTemplate_HideButtonBar(stats)
-stats:SetSize(WIDTH, HEIGHT)
-stats:SetPoint("TOPRIGHT", ns.frame, "TOPLEFT", -2, 0)
-stats:SetTitle("Stats with set")
+stats.CloseButton:Hide()
+stats.Inset:Hide()
+stats:SetWidth(WIDTH)
+stats:SetPoint("TOPRIGHT", frame, "TOPLEFT", OVERLAP, 0)
 stats:EnableMouse(true)
 stats:Hide()
-stats.Inset:ClearAllPoints()
-stats.Inset:SetPoint("TOPLEFT", 4, -24)
-stats.Inset:SetPoint("BOTTOMRIGHT", -6, 4)
+
+local background = stats:CreateTexture(nil, "BACKGROUND", nil, 1)
+background:SetPoint("TOPLEFT", 2, -21)
+background:SetPoint("BOTTOMRIGHT", -2, 2)
+background:SetAtlas("UI-Character-Info-Stat-BG")
 
 local rows = {}
 
@@ -96,6 +100,12 @@ local function add(total, id, link)
 	end
 end
 
+local function addEnchant(total, enchantID)
+	for key, value in pairs(ns:EnchantStats(enchantID) or {}) do
+		total[key] = (total[key] or 0) + value
+	end
+end
+
 local function isTwoHand(id)
 	return id and select(5, ns.DB:GetInfo(id)) == "INVTYPE_2HWEAPON"
 end
@@ -114,19 +124,33 @@ local function totals()
 	local current, planned = {}, {}
 	for _, slot in ipairs(ns.SLOTS) do
 		local id = GetInventoryItemID("player", slot.id)
-		if id then add(current, id, GetInventoryItemLink("player", slot.id)) end
+		if id then
+			add(current, id, GetInventoryItemLink("player", slot.id))
+			addEnchant(current, ns:AppliedEnchant(slot.id))
+		end
 	end
 	local items = ns:Plan()
 	for slotID, id in pairs(plannedGear()) do
 		local equipped = not items[slotID] and GetInventoryItemLink("player", slotID)
 		add(planned, id, equipped or nil)
+		local enchant = ns:Enchant(slotID)
+		if enchant then
+			addEnchant(planned, enchant.id)
+		elseif id == GetInventoryItemID("player", slotID) then
+			addEnchant(planned, ns:AppliedEnchant(slotID))
+		end
 	end
 	return current, planned
 end
 
+local known = {}
+
 local function characterValue(key)
-	if PRIMARY[key] then return select(2, UnitStat("player", PRIMARY[key])) end
-	if key == "RESISTANCE0_NAME" then return select(2, UnitArmor("player")) end
+	local value
+	if PRIMARY[key] then value = select(2, UnitStat("player", PRIMARY[key])) end
+	if key == "RESISTANCE0_NAME" then value = select(2, UnitArmor("player")) end
+	if value ~= nil and not issecretvalue(value) then known[key] = value end
+	return known[key]
 end
 
 local function number(key, value)
@@ -167,23 +191,32 @@ function stats:Refresh()
 		end
 	end
 	for j = i + 1, #rows do rows[j]:Hide() end
-	self:SetHeight(math.max(HEIGHT, 16 - y))
+	self:SetHeight(math.max(frame:GetHeight(), 16 - y))
 end
 
 stats:SetScript("OnShow", stats.Refresh)
-stats:SetScript("OnHide", function()
-	if ns.frame:IsShown() then ns.db.hideStats = true end
-end)
 
-local toggle = CreateFrame("Button", nil, ns.frame, "UIPanelButtonTemplate")
-toggle:SetSize(70, 22)
-toggle:SetText("Stats")
-toggle:SetPoint("RIGHT", ns.frame.searchButton, "LEFT", -2, 0)
-toggle:SetScript("OnClick", function()
-	ns.db.hideStats = stats:IsShown()
-	stats:SetShown(not ns.db.hideStats)
-end)
+local toggle = CreateFrame("Button", nil, frame)
+toggle:SetSize(28, 28)
+toggle:SetPoint("TOPLEFT", 60, -31)
+toggle:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
 
-ns.frame:HookScript("OnShow", function()
-	stats:SetShown(not ns.db.hideStats)
+local function setShown(shown)
+	ns.db.hideStats = not shown
+	stats:SetShown(shown)
+	local page = shown and "NextPage" or "PrevPage"
+	toggle:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. page .. "-Up")
+	toggle:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. page .. "-Down")
+end
+
+toggle:SetScript("OnClick", function() setShown(not stats:IsShown()) end)
+toggle:SetScript("OnEnter", function(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetText(stats:IsShown() and "Hide stats" or "Show stats")
+	GameTooltip:Show()
+end)
+toggle:SetScript("OnLeave", GameTooltip_Hide)
+
+frame:HookScript("OnShow", function()
+	setShown(not ns.db.hideStats)
 end)
