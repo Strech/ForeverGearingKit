@@ -9,6 +9,7 @@ local TITLES = {
 	loot = "%s in loot!",
 	roll = "Roll on %s!",
 	quest = "%s quest reward!",
+	vendor = "%s at vendor!",
 }
 
 function ns:Tracked(id)
@@ -141,10 +142,21 @@ events:RegisterEvent("START_LOOT_ROLL")
 events:RegisterEvent("QUEST_COMPLETE")
 events:RegisterEvent("QUEST_FINISHED")
 events:RegisterEvent("CANCEL_LOOT_ROLL")
+events:RegisterEvent("MERCHANT_SHOW")
+events:RegisterEvent("MERCHANT_CLOSED")
 events:SetScript("OnEvent", function(_, event, arg)
 	if event == "LOOT_CLOSED" then
 		wipe(looted)
 		return release("loot")
+	end
+	if event == "MERCHANT_CLOSED" then return release("vendor") end
+	if event == "MERCHANT_SHOW" then
+		open.vendor = true
+		for index = 1, GetMerchantNumItems() do
+			local id = GetMerchantItemID(index)
+			if id and not ns:Owned(id) then announce(id, "vendor", false, "vendor") end
+		end
+		return
 	end
 	if event == "QUEST_FINISHED" then return release("quest") end
 	if event == "CANCEL_LOOT_ROLL" then return release("roll" .. arg) end
