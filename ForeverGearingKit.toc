@@ -21,3 +21,4 @@ Filter.lua
 Search.lua
 Stats.lua
 Alert.lua
+Settings.lua

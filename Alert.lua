@@ -96,10 +96,10 @@ local function setUp(frame, id, label, kind, source)
 	frame.RollTypeIcon:Hide()
 	frame.RollValue:Hide()
 	frame.hyperlink = link
-	if source ~= "config" then PlaySound(SOUND) end
+	if source ~= "config" and not ns.db.alertsSilent then PlaySound(SOUND) end
 end
 
-local function show(id, label, kind, source)
+local function place()
 	local p = ns.db.alertPoint
 	holder:ClearAllPoints()
 	if p then
@@ -107,6 +107,10 @@ local function show(id, label, kind, source)
 	else
 		holder:SetPoint("TOP", UIParent, "TOP", 0, -170)
 	end
+end
+
+local function show(id, label, kind, source)
+	place()
 	local frame = acquire()
 	setUp(frame, id, label, kind, source)
 	frame:Show()
@@ -125,9 +129,10 @@ local function release(source)
 end
 
 local function announce(id, event, force, source)
-	if ns.db.alertsOff and not force then return end
+	if not force and (ns.db.alertsOff or ns.db.alertsMuted[event]) then return end
 	local tracked = ns:Tracked(id)
 	if not tracked then return end
+	if tracked.kind == "alt" and ns.db.alertsNoAlts and not force then return end
 	local label = format(TITLES[event], STYLES[tracked.kind].label) .. "  " .. tracked.slot
 	Item:CreateFromItemID(id):ContinueOnItemLoad(function()
 		show(id, label, tracked.kind, source)

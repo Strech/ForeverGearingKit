@@ -369,19 +369,21 @@ local function setupMinimap()
 	local broker = LibStub("LibDataBroker-1.1"):NewDataObject(addonName, {
 		type = "launcher",
 		icon = "Interface\\Icons\\INV_Jewelry_Ring_59",
-		OnClick = function() ns:Toggle() end,
+		OnClick = function(_, button)
+			if button == "RightButton" then ns:OpenSettings() else ns:Toggle() end
+		end,
 		OnTooltipShow = function(tooltip)
 			tooltip:AddLine("Forever Gearing Kit")
-			tooltip:AddLine("Click to open", 1, 1, 1)
+			tooltip:AddLine("Click: open  Right-click: settings", 1, 1, 1)
 		end,
 	})
 	LibStub("LibDBIcon-1.0"):Register(addonName, broker, ns.db.minimap)
 end
 
-local function toggleMinimap()
+function ns:SetMinimapShown(shown)
 	local icon = LibStub("LibDBIcon-1.0")
-	ns.db.minimap.hide = not ns.db.minimap.hide
-	if ns.db.minimap.hide then icon:Hide(addonName) else icon:Show(addonName) end
+	self.db.minimap.hide = not shown
+	if shown then icon:Show(addonName) else icon:Hide(addonName) end
 end
 
 local function placeZone(place)
@@ -605,8 +607,10 @@ function events:PLAYER_LOGIN()
 	db.owned.bags = db.owned.bags or {}
 	db.owned.bank = db.owned.bank or {}
 	db.minimap = db.minimap or {}
+	db.alertsMuted = db.alertsMuted or {}
 	ns.db = db
 	setupMinimap()
+	ns:SetupSettings()
 	ns:ScanEquipped()
 	ns:ScanBags()
 end
@@ -652,7 +656,7 @@ SLASH_FOREVERGEARINGKIT1 = "/fgk"
 SlashCmdList.FOREVERGEARINGKIT = function(msg)
 	local command, rest = strtrim(msg):match("^(%S*)%s*(.-)$")
 	if command == "minimap" then
-		toggleMinimap()
+		ns:SetMinimapShown(ns.db.minimap.hide)
 	elseif command == "alerts" then
 		ns:AlertsCommand(rest)
 	else
