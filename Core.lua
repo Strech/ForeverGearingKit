@@ -593,6 +593,7 @@ function events:PLAYER_LOGIN()
 		local ranged = ns.SLOT_BY_ID[18]
 		ranged.name, ranged.locs, ranged.relic = INVTYPE_RELIC, { INVTYPE_RELIC = true }, true
 	end
+	ns.returning = ForeverGearingKitDB ~= nil
 	ForeverGearingKitDB = ForeverGearingKitDB or {}
 	local db = ForeverGearingKitDB
 	db.sets = db.sets or { newSet("Default") }
