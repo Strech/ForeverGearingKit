@@ -266,13 +266,23 @@ function ns:EnchantSlots(slotID)
 	if slotID < 16 then return { base } end
 	if slotID == 17 and self:TwoHanded() then return nil end
 	local id = self:Active(slotID) or GetInventoryItemID("player", slotID)
-	if slotID == 17 and not id then return { "WEAPON1H", "SHIELD" } end
+	if slotID == 17 and not id then return { "WEAPON1H", "SHIELD", "OFFHAND" } end
 	local equipLoc = id and (select(5, self.DB:GetInfo(id)) or select(4, C_Item.GetItemInfoInstant(id)))
 	if slotID == 16 then
 		return equipLoc == "INVTYPE_2HWEAPON" and { "WEAPON1H", "WEAPON2H" } or { "WEAPON1H" }
 	end
 	if equipLoc == "INVTYPE_SHIELD" then return { "SHIELD" } end
 	if equipLoc == "INVTYPE_WEAPON" or equipLoc == "INVTYPE_WEAPONOFFHAND" then return { "WEAPON1H" } end
+	if equipLoc == "INVTYPE_HOLDABLE" then return { "OFFHAND" } end
+end
+
+local function slotEnchants(key)
+	if key ~= "OFFHAND" then return professions():EnchantsForSlot(key) end
+	local list = {}
+	for _, entry in professions():IterateEnchants() do
+		if not entry.slots and (entry.name or ""):find("Off%-Hand") then list[#list + 1] = entry end
+	end
+	return list
 end
 
 local function enchantText(entry)
@@ -283,7 +293,7 @@ ns.EnchantText = enchantText
 function ns:Enchants(slotID)
 	local slots, list, seen = self:EnchantSlots(slotID), {}, {}
 	for _, key in ipairs(slots or {}) do
-		for _, entry in ipairs(professions():EnchantsForSlot(key)) do
+		for _, entry in ipairs(slotEnchants(key)) do
 			if not seen[entry.id] then
 				seen[entry.id] = true
 				list[#list + 1] = entry
