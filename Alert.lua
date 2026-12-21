@@ -134,7 +134,7 @@ local function announce(id, event, force, source)
 	end)
 end
 
-local looted = {}
+local looted, offered = {}, {}
 local events = CreateFrame("Frame")
 events:RegisterEvent("LOOT_READY")
 events:RegisterEvent("LOOT_CLOSED")
@@ -154,7 +154,10 @@ events:SetScript("OnEvent", function(_, event, arg)
 		open.vendor = true
 		for index = 1, GetMerchantNumItems() do
 			local id = GetMerchantItemID(index)
-			if id and not ns:Owned(id) then announce(id, "vendor", false, "vendor") end
+			if id and not ns:Owned(id) and not offered[id] then
+				offered[id] = true
+				announce(id, "vendor", false, "vendor")
+			end
 		end
 		return
 	end
