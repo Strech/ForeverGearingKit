@@ -41,8 +41,10 @@ GPL-3.0
 
 ## Screenshots
 
-![Set with stats](screenshots/overview.png)
+![Set with stats and alert placement](screenshots/overview.png)
 
 ![Stand-ins and search](screenshots/alternatives.png)
+
+![Enchant search](screenshots/enchants.png)
 
 ![Where to get it and materials](screenshots/tooltip.png)

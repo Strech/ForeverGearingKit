@@ -40,3 +40,8 @@ LibItemDB (`ItemDB` folder) is the item source. Known gaps, work around them ins
 - Changelog comes from commit messages since the last tag, so write them for players.
 - `.pkgmeta` ignore list keeps docs, screenshots and specs out of the zip.
 - The CurseForge summary and description are edited on the website, the API cannot change them.
+
+## Screenshots
+
+- Each file in `screenshots/` stays under 2MB. Downscale with `sips -Z 1400` before adding.
+- No character, set, guild or player names. Redact them, the set selector included, before committing.
