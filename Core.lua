@@ -177,9 +177,25 @@ function ns:Alts(slotID)
 end
 
 function ns:Ranked(slotID)
-	local list = { self:CurrentSet().items[slotID] }
-	for _, id in ipairs(self:Alts(slotID)) do list[#list + 1] = id end
+	local alts = self:Alts(slotID)
+	local list = { [1] = self:CurrentSet().items[slotID] }
+	for i = 1, self.MAX_ALTS do list[i + 1] = alts[i] end
 	return list
+end
+
+function ns:RankOf(slotID, itemID)
+	local list = self:Ranked(slotID)
+	for rank = 1, self.MAX_ALTS + 1 do
+		if list[rank] == itemID then return rank end
+	end
+end
+
+function ns:FreeAlt(slotID, rank)
+	local alts = self:Alts(slotID)
+	if rank and not alts[rank - 1] then return rank - 1 end
+	for i = 1, self.MAX_ALTS do
+		if not alts[i] then return i end
+	end
 end
 
 function ns:Selected(slotID)
@@ -204,15 +220,19 @@ end
 
 function ns:Move(slotID, from, to)
 	local set, list = self:CurrentSet(), self:Ranked(slotID)
-	to = math.min(to, #list)
 	if from == to or not list[from] then return end
-	local current = self:Selected(slotID)
-	table.insert(list, to, table.remove(list, from))
-	local alts = self:Alts(slotID)
-	wipe(alts)
-	for i = 2, #list do alts[#alts + 1] = list[i] end
+	local current, moved = self:Selected(slotID), list[from]
+	if list[to] then
+		local step = from < to and 1 or -1
+		for i = from, to - step, step do list[i] = list[i + step] end
+	else
+		list[from] = nil
+	end
+	list[to] = moved
 	set.items[slotID] = list[1]
-	local rank = tIndexOf(list, current)
+	local alts = self:Alts(slotID)
+	for i = 1, self.MAX_ALTS do alts[i] = list[i + 1] end
+	local rank = current and self:RankOf(slotID, current)
 	set.selected[slotID] = rank and rank > 1 and rank or nil
 	self:Changed()
 end
@@ -226,27 +246,29 @@ function ns:SetItem(slotID, itemID)
 	local set = self:CurrentSet()
 	local items, alts = set.items, self:Alts(slotID)
 	set.selected[slotID] = nil
-	tDeleteItem(alts, itemID)
-	items[slotID] = itemID or table.remove(alts, 1)
+	for i = 1, self.MAX_ALTS do
+		if alts[i] == itemID then alts[i] = nil end
+	end
+	items[slotID] = itemID
 	if slotID == 16 and isTwoHand(items[16]) then items[17] = nil end
 	if slotID == 17 and items[17] and isTwoHand(items[16]) then items[16] = nil end
 	self:Changed()
 end
 
-function ns:AddAlt(slotID, itemID)
-	local items, alts = self:CurrentSet().items, self:Alts(slotID)
-	if not items[slotID] then return self:SetItem(slotID, itemID) end
-	if items[slotID] == itemID or tContains(alts, itemID) then return end
-	if #alts >= self.MAX_ALTS then
+function ns:AddAlt(slotID, itemID, rank)
+	if not self:CurrentSet().items[slotID] and not rank then return self:SetItem(slotID, itemID) end
+	if self:RankOf(slotID, itemID) then return end
+	local index = self:FreeAlt(slotID, rank)
+	if not index then
 		UIErrorsFrame:AddMessage(format("%s already has %d alternatives", self.SLOT_BY_ID[slotID].name, self.MAX_ALTS), 1, 0.1, 0.1)
 		return
 	end
-	alts[#alts + 1] = itemID
+	self:Alts(slotID)[index] = itemID
 	self:Changed()
 end
 
 function ns:RemoveAlt(slotID, index)
-	table.remove(self:Alts(slotID), index)
+	self:Alts(slotID)[index] = nil
 	self:CurrentSet().selected[slotID] = nil
 	self:Changed()
 end
@@ -337,7 +359,7 @@ end
 function ns:Coverage(slotID)
 	local goal = self:CurrentSet().items[slotID]
 	if goal and self:Owned(goal) then return "goal" end
-	for _, id in ipairs(self:Alts(slotID)) do
+	for _, id in pairs(self:Alts(slotID)) do
 		if self:Owned(id) then return "alt" end
 	end
 end

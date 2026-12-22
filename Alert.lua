@@ -19,8 +19,10 @@ function ns:Tracked(id)
 			if set.items[slot.id] == id then
 				return { kind = "bis", slot = slot.name, set = set.name }
 			end
-			if not found and tContains(set.alts[slot.id] or {}, id) then
-				found = { kind = "alt", slot = slot.name, set = set.name }
+			for _, alt in pairs(set.alts[slot.id] or {}) do
+				if not found and alt == id then
+					found = { kind = "alt", slot = slot.name, set = set.name }
+				end
 			end
 		end
 	end
@@ -199,7 +201,7 @@ end)
 function ns:TestAlert(kind)
 	local set = self:CurrentSet()
 	for _, slot in ipairs(self.SLOTS) do
-		local id = kind == "alt" and (set.alts[slot.id] or {})[1] or kind ~= "alt" and set.items[slot.id]
+		local id = kind == "alt" and select(2, next(set.alts[slot.id] or {})) or kind ~= "alt" and set.items[slot.id]
 		if id then return announce(id, "loot", true, "test") end
 	end
 	print(format("Forever Gearing Kit: no %s in this set to test with", kind == "alt" and "stand-in" or "BiS"))

@@ -18,10 +18,15 @@ search.Inset:ClearAllPoints()
 search.Inset:SetPoint("TOPLEFT", 4, -246)
 search.Inset:SetPoint("BOTTOMRIGHT", -6, 26)
 
-local filters = { text = "", usable = true, stats = {}, sources = {} }
-for _, kind in ipairs(ns.SOURCE_KINDS) do filters.sources[kind[1]] = true end
-for _, kind in ipairs(ns.ENCHANT_KINDS) do filters.sources[kind[1]] = true end
-for i = 1, STAT_ROWS do filters.stats[i] = {} end
+local function newFilters(kinds)
+	local set = { stats = {}, sources = {} }
+	for _, kind in ipairs(kinds) do set.sources[kind[1]] = true end
+	for i = 1, STAT_ROWS do set.stats[i] = {} end
+	return set
+end
+
+local byMode = { items = newFilters(ns.SOURCE_KINDS), enchant = newFilters(ns.ENCHANT_KINDS) }
+local filters = { text = "", usable = true, stats = byMode.items.stats, sources = byMode.items.sources }
 
 local index, byID
 
@@ -40,7 +45,7 @@ end
 local function equippedItem()
 	local slotID = search.target
 	local item = slotID and byID[GetInventoryItemID("player", slotID)]
-	if not item or tContains(ns:Ranked(slotID), item.id) then return nil end
+	if not item or ns:RankOf(slotID, item.id) then return nil end
 	if slotID == 17 and ns:TwoHanded() then return nil end
 	if slotID == 16 and item.equipLoc == "INVTYPE_2HWEAPON" and ns:Selected(17) then return nil end
 	return item
@@ -165,7 +170,7 @@ local function rowClick(row, mouse)
 	if IsModifiedClick() then
 		HandleModifiedItemClick(item.link)
 	elseif mouse == "RightButton" or search.alt then
-		ns:AddAlt(ns:SlotFor(item.id, search.target), item.id)
+		ns:AddAlt(ns:SlotFor(item.id, search.target), item.id, search.alt or nil)
 	else
 		ns:SetItem(ns:SlotFor(item.id, search.target), item.id)
 	end
@@ -314,8 +319,8 @@ local function dropdown(width, build)
 	local d = CreateFrame("DropdownButton", nil, search, "WowStyle1DropdownTemplate")
 	d:SetWidth(width)
 	d:SetupMenu(function(_, root)
-		build(root, function(text, get, set, parent)
-			(parent or root):CreateRadio(text, get, function()
+		build(root, function(text, get, set)
+			root:CreateRadio(text, get, function()
 				set()
 				search:Refresh()
 			end)
@@ -425,38 +430,39 @@ end)
 
 usable:SetPoint("LEFT", sourcesButton, "RIGHT", 12, 0)
 
-local previous = sourcesButton
+local previous, statRows = sourcesButton, {}
 for i = 1, STAT_ROWS do
-	local stat = filters.stats[i]
+	local function stat() return filters.stats[i] end
 	local statDropdown = dropdown(170, function(root, radio)
-		radio("Any stat", function() return stat.key == nil end, function() stat.key = nil end)
-		local group, submenu
+		radio("Any stat", function() return stat().key == nil end, function() stat().key = nil end)
+		local group
 		for _, entry in ipairs(ns.STATS) do
 			if entry[4] ~= group then
 				group = entry[4]
-				submenu = root:CreateButton(group)
+				root:CreateTitle(group)
 			end
-			radio(entry[1], function() return stat.key == entry[2] end, function() stat.key = entry[2] end, submenu)
+			radio(entry[1], function() return stat().key == entry[2] end, function() stat().key = entry[2] end)
 		end
 	end)
 	statDropdown:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -4)
 	local minLabel = label("min", statDropdown, 8)
 	local requiredCheck = CreateFrame("CheckButton", nil, search, "UICheckButtonTemplate")
 	local minBox = numberBox(32, function(value, userInput)
-		if userInput and value and not stat.min then
-			stat.required = true
+		if userInput and value and not stat().min then
+			stat().required = true
 			requiredCheck:SetChecked(true)
 		end
-		stat.min = value
+		stat().min = value
 	end)
 	minBox:SetPoint("LEFT", minLabel, "RIGHT", 8, 0)
 	requiredCheck:SetSize(22, 22)
 	requiredCheck:SetPoint("LEFT", minBox, "RIGHT", 4, 0)
 	requiredCheck:SetChecked(false)
 	requiredCheck:SetScript("OnClick", function(self)
-		stat.required = self:GetChecked()
+		stat().required = self:GetChecked()
 		search:Refresh()
 	end)
+	statRows[i] = { dropdown = statDropdown, min = minBox, required = requiredCheck }
 	requiredCheck:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText("Required")
@@ -480,6 +486,13 @@ local ITEM_WIDGETS = { slotDropdown, armorDropdown, qualityDropdown, levelLabel,
 local function setMode(mode)
 	if search.mode ~= mode then nameBox:SetText("") end
 	search.mode = mode
+	filters.stats, filters.sources = byMode[mode].stats, byMode[mode].sources
+	for i, row in ipairs(statRows) do
+		local stat = filters.stats[i]
+		row.min:SetText(stat.min and tostring(stat.min) or "")
+		row.required:SetChecked(stat.required or false)
+		row.dropdown:GenerateMenu()
+	end
 	local items = mode == "items"
 	for _, widget in ipairs(ITEM_WIDGETS) do widget:SetShown(items) end
 	sourcesButton:ClearAllPoints()

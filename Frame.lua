@@ -184,7 +184,7 @@ local function flyoutClick(self, mouse)
 	local slotID = flyout.slot.id
 	local id = ns:Ranked(slotID)[self.rank]
 	if not id then
-		ns.search:Open(slotID, self.rank > 1)
+		ns.search:Open(slotID, self.rank > 1 and self.rank)
 	elseif IsModifiedClick() then
 		HandleModifiedItemClick(ns.DB:GetLink(id))
 	elseif mouse == "RightButton" then
@@ -276,15 +276,17 @@ local function flyoutButton(rank)
 	return b
 end
 
-local function fillRank(slotID, list)
+local function fillRank(slotID)
 	local search = ns.search
 	if not (search:IsShown() and search.mode == "items" and search.target == slotID) then return end
-	return search.alt and #list + 1 or 1
+	if not search.alt then return 1 end
+	local index = ns:FreeAlt(slotID, search.alt)
+	return index and index + 1
 end
 
 function flyout:Refresh()
 	local list, current = ns:Ranked(self.slot.id), ns:Selected(self.slot.id)
-	local fill = fillRank(self.slot.id, list)
+	local fill = fillRank(self.slot.id)
 	for rank = 1, ns.MAX_ALTS + 1 do
 		local b, id = flyoutButton(rank), list[rank]
 		b:SetItem(id)

@@ -1,6 +1,11 @@
 local addonName, ns = ...
 
 local NOTES = {
+	{ "1.3.2", {
+		"Alternatives stay where you put them: removing one leaves a gap, and you can drag an item into any empty slot.",
+		"Enchant search keeps its own stat and source filters, separate from gear search.",
+		"The stat list is a single list with group headers again.",
+	} },
 	{ "1.3.0", {
 		"Plan an enchant for every slot: click the round button next to it, right-click to clear.",
 		"The stats panel sits next to the window and counts your planned enchants.",
