@@ -23,3 +23,6 @@ Stats.lua
 Alert.lua
 Settings.lua
 WhatsNew.lua
+#@debug@
+Dev.lua
+#@end-debug@

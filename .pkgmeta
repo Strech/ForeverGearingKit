@@ -19,3 +19,4 @@ ignore:
   - CLAUDE.md
   - screenshots
   - spec
+  - Dev.lua

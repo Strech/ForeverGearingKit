@@ -76,3 +76,7 @@ ns.frame:HookScript("OnShow", function()
 	if seen and not newer(VERSION, seen) then return end
 	build(seen):Show()
 end)
+
+--@do-not-package@
+ns.BuildWhatsNew = build
+--@end-do-not-package@
