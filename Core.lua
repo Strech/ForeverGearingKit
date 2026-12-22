@@ -130,7 +130,10 @@ end
 
 function ns:CanUse(id)
 	local _, _, itemClassID, subClassID, equipLoc = self.DB:GetInfo(id)
-	return self.DB:ClassProficient(self.DB:GetPlayerClass(), itemClassID, subClassID, equipLoc, UnitLevel("player")) and self:ClassUsable(id)
+	local classID = self.DB:GetPlayerClass()
+	return self.DB:ClassProficient(classID, itemClassID, subClassID, equipLoc, UnitLevel("player"))
+		and self.Filter.relicUsable(classID, tonumber(itemClassID), tonumber(subClassID))
+		and self:ClassUsable(id)
 end
 
 function ns:CurrentSet()

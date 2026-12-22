@@ -11,6 +11,13 @@ function Filter.level(reqLevel, itemLevel)
 	return math.max(0, math.min(Filter.MAX_LEVEL, (itemLevel or 0) - 5))
 end
 
+local RELIC_CLASS = { [7] = 2, [8] = 11, [9] = 7 }
+
+function Filter.relicUsable(classID, itemClassID, subClassID)
+	local owner = itemClassID == 4 and RELIC_CLASS[subClassID]
+	return not owner or owner == classID
+end
+
 Filter.ALL_STATS = "ALL_STATS"
 local PRIMARY = { "ITEM_MOD_STRENGTH_SHORT", "ITEM_MOD_AGILITY_SHORT", "ITEM_MOD_STAMINA_SHORT", "ITEM_MOD_INTELLECT_SHORT", "ITEM_MOD_SPIRIT_SHORT" }
 
