@@ -7,6 +7,7 @@ Gear planner addon for WoW Forever: plan sets, search items by stats, track what
 - **No bloat.** Every feature has to earn its place. No settings panel, no options nobody asked for. Commands live under `/fgk`.
 - **Blizzard-like.** Reuse Blizzard templates, atlases, sounds and systems before drawing anything custom: `ButtonFrameTemplate`, character sheet atlases (`UI-Character-Info-*`), the loot toast (`LootWonAlertFrameTemplate`), `SOUNDKIT`. It should look like part of the game.
 - **Stay out of other addons' way.** Own frames with `ForeverGearingKit` prefixed names, read-only event listening, no hooks on Blizzard frames, no shared queues where an own anchor works.
+- **Only what was asked.** Change nothing the user did not request: no redesigns, regroupings or behaviour changes on the side, even as a workaround for a bug. If a fix needs one, ask first.
 - **Verify, don't guess.** Forever is the retail engine with 1.x content, game type `camelot`, `## Interface: 16001`. Check every API, event, template and atlas in [Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) on the `forever` branch before using it. `[Family]` in Blizzard TOCs resolves to `Mainline` there.
 
 ## Data
