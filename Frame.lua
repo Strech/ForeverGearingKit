@@ -167,10 +167,41 @@ flyout:Hide()
 flyout.buttons = {}
 frame.flyout = flyout
 
-local function markOwned(check, where, partial)
-	check:SetShown(where ~= nil)
-	check:SetDesaturated(partial)
-	if partial then check:SetVertexColor(1, 0.82, 0) else check:SetVertexColor(1, 1, 1) end
+local function markOwned(check, where)
+	check:SetShown(where and true or false)
+end
+
+local function circle(b, sublevel, size, shade, alpha)
+	local texture = b:CreateTexture(nil, "OVERLAY", nil, sublevel)
+	texture:SetSize(size, size)
+	texture:SetPoint("CENTER", b.check)
+	texture:SetColorTexture(shade, shade, shade, alpha or 1)
+	local mask = b:CreateMaskTexture()
+	mask:SetSize(size, size)
+	mask:SetPoint("CENTER", b.check)
+	mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	texture:AddMaskTexture(mask)
+	return texture
+end
+
+local function addProgress(b)
+	b.progress = { circle(b, 3, 14, 0, 0.35), circle(b, 4, 11, 0, 0.8), circle(b, 5, 8, 0.2), circle(b, 6, 8, 1) }
+	local half = b.progress[4]
+	half:ClearAllPoints()
+	half:SetSize(4, 8)
+	half:SetPoint("RIGHT", b.check, "CENTER")
+	half:SetVertexColor(0.35, 0.85, 0.2)
+end
+
+local function setProgress(b, shown)
+	for _, texture in ipairs(b.progress) do texture:SetShown(shown and true or false) end
+end
+
+local function otherOwned(slotID, shown)
+	local list = ns:Ranked(slotID)
+	for rank = 1, ns.MAX_ALTS + 1 do
+		if list[rank] and list[rank] ~= shown and ns:Owned(list[rank]) then return rank end
+	end
 end
 
 local function addCheck(b)
@@ -482,6 +513,7 @@ for _, slot in ipairs(ns.SLOTS) do
 	b.crafted:SetSize(14, 14)
 	b.crafted:SetPoint("TOPLEFT", -2, 2)
 	b.crafted:SetTexture("Interface\\Icons\\Trade_BlackSmithing")
+	addProgress(b)
 	addArrow(b)
 	addEnchant(b)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -520,7 +552,8 @@ function frame:Refresh()
 		b.empty:SetShown(not (id or equipped))
 		b.icon:SetAlpha(equipped and 0.6 or 1)
 		b.IconBorder:SetAlpha(equipped and 0.6 or 1)
-		markOwned(b.check, coverage, coverage == "alt")
+		markOwned(b.check, id and ns:Owned(id))
+		setProgress(b, id and not ns:Owned(id) and otherOwned(b.slot.id, id))
 		b.icon:SetDesaturated(id ~= nil and not ns:Owned(id))
 		b.crafted:SetShown(id ~= nil and ns:Recipe(id) ~= nil)
 		if b.enchant then

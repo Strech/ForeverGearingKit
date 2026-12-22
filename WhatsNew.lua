@@ -5,6 +5,8 @@ local NOTES = {
 		"Alternatives stay where you put them: removing one leaves a gap, and you can drag an item into any empty slot.",
 		"Enchant search keeps its own stat and source filters, separate from gear search.",
 		"The stat list is a single list with group headers again.",
+		"A half green circle on a slot means you own one of its other items. The green check still means you own the one shown.",
+		"Usable search hides librams, idols and totems your class cannot equip.",
 	} },
 	{ "1.3.0", {
 		"Plan an enchant for every slot: click the round button next to it, right-click to clear.",
