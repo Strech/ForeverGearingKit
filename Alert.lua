@@ -3,7 +3,7 @@ local _, ns = ...
 local SOUND = SOUNDKIT.UI_LEGENDARY_LOOT_TOAST
 local STYLES = {
 	bis = { label = "BiS", color = { 1, 0.82, 0 }, atlas = "LootToast-MoreAwesome", glow = true },
-	alt = { label = "Stand-in", color = { 0.85, 0.85, 0.9 }, atlas = "LootToast-LessAwesome" },
+	alt = { label = "Alternative", color = { 0.85, 0.85, 0.9 }, atlas = "LootToast-LessAwesome" },
 }
 local TITLES = {
 	loot = "%s in loot!",
@@ -204,7 +204,7 @@ function ns:TestAlert(kind)
 		local id = kind == "alt" and select(2, next(set.alts[slot.id] or {})) or kind ~= "alt" and set.items[slot.id]
 		if id then return announce(id, "loot", true, "test") end
 	end
-	print(format("Forever Gearing Kit: no %s in this set to test with", kind == "alt" and "stand-in" or "BiS"))
+	print(format("Forever Gearing Kit: no %s in this set to test with", kind == "alt" and "alternative" or "BiS"))
 end
 
 function ns:ConfigureAlerts()

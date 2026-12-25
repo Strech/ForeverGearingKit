@@ -74,10 +74,10 @@ function ns:SetupSettings()
 			function(value) ns.db.alertsMuted[key] = not value or nil end,
 			true)
 	end
-	checkbox("Stand-ins too",
+	checkbox("Alternatives too",
 		function() return not ns.db.alertsNoAlts end,
 		function(value) ns.db.alertsNoAlts = not value or nil end,
-		true, "Alert for stand-ins, not only best in slot")
+		true, "Alert for alternatives, not only best in slot")
 	checkbox("Play sound",
 		function() return not ns.db.alertsSilent end,
 		function(value) ns.db.alertsSilent = not value or nil end,

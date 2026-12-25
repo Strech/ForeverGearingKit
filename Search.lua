@@ -9,14 +9,14 @@ for _, stat in ipairs(ns.STATS) do SHORT[stat[2]] = stat[3] end
 local search = CreateFrame("Frame", "ForeverGearingKitSearch", ns.frame, "ButtonFrameTemplate")
 ns.search = search
 ButtonFrameTemplate_HidePortrait(search)
-search:SetSize(340, 500)
+search:SetSize(340, 514)
 search:SetPoint("TOPLEFT", ns.frame, "TOPRIGHT", 2, 0)
 search:SetTitle("Search")
 search:EnableMouse(true)
 search:Hide()
 search.Inset:ClearAllPoints()
 search.Inset:SetPoint("TOPLEFT", 4, -246)
-search.Inset:SetPoint("BOTTOMRIGHT", -6, 26)
+search.Inset:SetPoint("BOTTOMRIGHT", -6, 40)
 
 local function newFilters(kinds)
 	local set = { stats = {}, sources = {} }
@@ -79,8 +79,7 @@ local function sourceMatch(item)
 end
 
 local function baseMatch(item)
-	if filters.slot and not ns.SLOT_BY_ID[filters.slot].locs[item.equipLoc] then return false end
-	if filters.slot == 16 and item.equipLoc == "INVTYPE_2HWEAPON" and ns:Selected(17) then return false end
+	if filters.slot and not ns:Fits(ns.SLOT_BY_ID[filters.slot], item.equipLoc) then return false end
 	if filters.slot == 17 and ns:TwoHanded() then return false end
 	if filters.armor and isArmorPiece(item) and item.subClassID ~= filters.armor then return false end
 	if filters.quality and item.quality < filters.quality then return false end
@@ -270,7 +269,7 @@ end)
 ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
 
 local count = search:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-count:SetPoint("BOTTOMLEFT", 14, 9)
+count:SetPoint("BOTTOMLEFT", 14, 15)
 
 function search:RunEnchants()
 	local list, pinned = enchantRows()
@@ -433,20 +432,27 @@ usable:SetPoint("LEFT", sourcesButton, "RIGHT", 12, 0)
 local previous, statRows = sourcesButton, {}
 for i = 1, STAT_ROWS do
 	local function stat() return filters.stats[i] end
+	local requiredCheck = CreateFrame("CheckButton", nil, search, "UICheckButtonTemplate")
+	local function pick(key)
+		if key and not stat().key then
+			stat().required = true
+			requiredCheck:SetChecked(true)
+		end
+		stat().key = key
+	end
 	local statDropdown = dropdown(170, function(root, radio)
-		radio("Any stat", function() return stat().key == nil end, function() stat().key = nil end)
+		radio("Any stat", function() return stat().key == nil end, function() pick(nil) end)
 		local group
 		for _, entry in ipairs(ns.STATS) do
 			if entry[4] ~= group then
 				group = entry[4]
 				root:CreateTitle(group)
 			end
-			radio(entry[1], function() return stat().key == entry[2] end, function() stat().key = entry[2] end)
+			radio(entry[1], function() return stat().key == entry[2] end, function() pick(entry[2]) end)
 		end
 	end)
 	statDropdown:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -4)
 	local minLabel = label("min", statDropdown, 8)
-	local requiredCheck = CreateFrame("CheckButton", nil, search, "UICheckButtonTemplate")
 	local minBox = numberBox(32, function(value, userInput)
 		if userInput and value and not stat().min then
 			stat().required = true

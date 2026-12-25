@@ -6,7 +6,7 @@ Plan gear sets for WoW Forever, search items by stats and track what you already
 
 - Character sheet style window with your model wearing the planned set
 - Several named gear sets, like the Equipment Manager
-- Up to 2 stand-ins per slot for when best in slot is still far away
+- Up to 2 alternatives per slot for when best in slot is still far away
 - Item search by slot, armor type, quality, required level, source and up to 3 stats
 - Owned tracking across equipped gear, bags and bank
 - Enchant planning for each slot
@@ -22,8 +22,8 @@ Plan gear sets for WoW Forever, search items by stats and track what you already
 - `/fgk alerts` places the drop alerts, drag the sample and right-click when done
 - `/fgk alerts on` / `/fgk alerts off` turns drop alerts on or off
 - `/fgk alerts test` / `/fgk alerts test alt` shows a test alert
-- Click an empty slot to search for it, click a filled slot to pick between best in slot and stand-ins
-- Drag items in the stand-in list to reorder them
+- Click an empty slot to search for it, click a filled slot to pick between best in slot and alternatives
+- Drag items in the alternatives list to reorder them
 - Right-click a slot to clear it
 - Click the round button next to a slot to plan its enchant, right-click it to clear
 - The arrow button at the top left shows or hides the stats panel
@@ -43,7 +43,7 @@ GPL-3.0
 
 ![Set with stats and alert placement](screenshots/overview.png)
 
-![Stand-ins and search](screenshots/alternatives.png)
+![Alternatives and search](screenshots/alternatives.png)
 
 ![Enchant search](screenshots/enchants.png)
 

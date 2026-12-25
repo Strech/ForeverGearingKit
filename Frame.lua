@@ -1,13 +1,15 @@
 local _, ns = ...
 
-local SLOT_SIZE, SLOT_STEP, SIDE_X, TOP_Y = 37, 43, 16, -68
+local SLOT_SIZE, SLOT_STEP, SIDE_X, TOP_Y = 37, 43, 16, -86
 
 local frame = CreateFrame("Frame", "ForeverGearingKitFrame", UIParent, "ButtonFrameTemplate")
 ns.frame = frame
-frame:SetSize(384, 500)
+frame:SetSize(384, 514)
+frame.Inset:SetPoint("BOTTOMRIGHT", -6, 40)
 frame:SetPoint("CENTER", -180, 0)
 frame:SetMovable(true)
 frame:SetClampedToScreen(true)
+frame:SetToplevel(true)
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
 frame:SetScript("OnDragStart", frame.StartMoving)
@@ -72,8 +74,17 @@ dropdown:SetWidth(104)
 dropdown:SetupMenu(function(_, root)
 	if not ns.db then return end
 	for index, set in ipairs(ns.db.sets) do
-		root:CreateRadio(set.name, function() return ns.db.current == index end, function() ns:SelectSet(index) end)
+		local tagged = set.spec and set.name ~= ns:SpecName(set.spec)
+		local label = tagged and format("%s (%s)", set.name, ns:SpecName(set.spec)) or set.name
+		root:CreateRadio(label, function() return ns.db.current == index end, function() ns:SelectSet(index) end)
 	end
+	local spec = ns:ActiveSpec()
+	root:CreateDivider()
+	root:CreateCheckbox(format("Use for %s spec", ns:SpecName(spec)), function()
+		return ns:CurrentSet().spec == spec
+	end, function()
+		ns:LinkSpec(ns:CurrentSet().spec ~= spec)
+	end)
 end)
 frame.dropdown = dropdown
 
@@ -103,15 +114,83 @@ deleteButton:SetPoint("LEFT", renameButton, "RIGHT", 2, 0)
 local searchButton = button("Search", 80, function()
 	ns.search:Open()
 end)
-searchButton:SetPoint("BOTTOMRIGHT", -6, 4)
+searchButton:SetPoint("BOTTOMRIGHT", -6, 9)
 frame.searchButton = searchButton
 
-local progress = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-progress:SetPoint("BOTTOMLEFT", 14, 9)
+local BAR_WIDTH, RIM_CAP, RIM_PAD = 250, 16, 2
+
+local function rim(bar, barHeight)
+	local info = C_Texture.GetAtlasInfo("UI-HUD-ExperienceBar-Frame")
+	local height = barHeight + 2 * RIM_PAD
+	local cap = RIM_CAP * height / info.height
+	local u = (info.rightTexCoord - info.leftTexCoord) * RIM_CAP / info.width
+	local pieces = {
+		{ info.leftTexCoord, info.leftTexCoord + u },
+		{ info.leftTexCoord + u, info.rightTexCoord - u },
+		{ info.rightTexCoord - u, info.rightTexCoord },
+	}
+	for i, coords in ipairs(pieces) do
+		local texture = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+		texture:SetTexture(info.file)
+		texture:SetTexCoord(coords[1], coords[2], info.topTexCoord, info.bottomTexCoord)
+		texture:SetHeight(height)
+		pieces[i] = texture
+	end
+	pieces[1]:SetWidth(cap)
+	pieces[1]:SetPoint("LEFT", -RIM_PAD, 0)
+	pieces[3]:SetWidth(cap)
+	pieces[3]:SetPoint("RIGHT", RIM_PAD, 0)
+	pieces[2]:SetPoint("LEFT", pieces[1], "RIGHT")
+	pieces[2]:SetPoint("RIGHT", pieces[3], "LEFT")
+end
+
+local function xpBar(fill, height, parent)
+	local bar = CreateFrame("StatusBar", nil, parent or frame)
+	PixelUtil.SetSize(bar, BAR_WIDTH, height)
+	bar:SetStatusBarTexture(fill)
+	local background = bar:CreateTexture(nil, "BACKGROUND")
+	background:SetAtlas("UI-HUD-ExperienceBar-Background")
+	background:SetAllPoints()
+	bar.dividers = {}
+	rim(bar, height)
+	bar:SetMouseMotionEnabled(true)
+	bar:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(self.tooltip, HIGHLIGHT_FONT_COLOR.r, HIGHLIGHT_FONT_COLOR.g, HIGHLIGHT_FONT_COLOR.b)
+		GameTooltip:Show()
+	end)
+	bar:SetScript("OnLeave", GameTooltip_Hide)
+	return bar
+end
+
+local gearBar = xpBar("UI-HUD-ExperienceBar-Fill-Reputation-Faction-Yellow", 14)
+PixelUtil.SetPoint(gearBar, "BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 21)
+local enchantBar = xpBar("UI-HUD-ExperienceBar-Fill-Rested", 8)
+PixelUtil.SetPoint(enchantBar, "TOPLEFT", gearBar, "BOTTOMLEFT", 0, -4)
+
+local function fillBar(bar, done, total)
+	bar:SetMinMaxValues(0, math.max(total, 1))
+	bar:SetValue(done)
+	for i = 1, math.max(total - 1, #bar.dividers) do
+		local divider = bar.dividers[i]
+		if not divider then
+			divider = bar:CreateTexture(nil, "OVERLAY")
+			divider:SetAtlas("ui-hud-experiencebar-divider")
+			divider:SetSize(3, bar:GetHeight())
+			bar.dividers[i] = divider
+		end
+		divider:SetShown(i < total)
+		if i < total then divider:SetPoint("CENTER", bar, "LEFT", BAR_WIDTH * i / total, 0) end
+	end
+end
+
+--@do-not-package@
+ns.XpBar, ns.FillBar = xpBar, fillBar
+--@end-do-not-package@
 
 local model = CreateFrame("DressUpModel", nil, frame)
-model:SetPoint("TOPLEFT", SIDE_X + SLOT_SIZE + 8, TOP_Y)
-model:SetPoint("BOTTOMRIGHT", -(SIDE_X + SLOT_SIZE + 8), 80)
+model:SetPoint("TOPLEFT", frame.Inset, 2, -2)
+model:SetPoint("BOTTOMRIGHT", frame.Inset, -2, 2)
 model:EnableMouse(true)
 model:SetScript("OnMouseDown", function(self) self.dragX = GetCursorPosition() end)
 model:SetScript("OnMouseUp", function(self) self.dragX = nil end)
@@ -400,7 +479,7 @@ local function addArrow(b)
 	arrow:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetText("Alternatives")
-		GameTooltip:AddLine(format("Up to %d stand-in items for this slot", ns.MAX_ALTS), 1, 1, 1)
+		GameTooltip:AddLine(format("Up to %d alternative items for this slot", ns.MAX_ALTS), 1, 1, 1)
 		GameTooltip:Show()
 	end)
 	arrow:SetScript("OnLeave", hideTooltip)
@@ -412,7 +491,7 @@ local function enchantIcon(entry)
 	return entry and entry.recipeId and C_Spell.GetSpellTexture(entry.recipeId) or "Interface\\Icons\\Trade_Engraving"
 end
 
-local function setEnchantShown(button, entry)
+local function setEnchantShown(button, entry, applied)
 	local planned = entry ~= nil
 	local shade = planned and 1 or 0.45
 	button.icon:SetTexture(enchantIcon(entry))
@@ -420,6 +499,9 @@ local function setEnchantShown(button, entry)
 		texture:SetDesaturated(not planned)
 		texture:SetVertexColor(shade, shade, shade)
 	end
+	button.icon:SetDesaturated(not (planned and applied == entry.id))
+	markOwned(button.check, planned and applied == entry.id)
+	setProgress(button, planned and applied ~= nil and applied ~= entry.id)
 end
 
 local function enchantClick(self, mouse)
@@ -479,6 +561,7 @@ local function addEnchant(b)
 	button.check:SetSize(16, 16)
 	button.check:SetPoint("TOPLEFT", 18, -15)
 	button.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+	addProgress(button)
 	button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	button:SetScript("OnClick", enchantClick)
 	button:SetScript("OnEnter", enchantEnter)
@@ -500,7 +583,7 @@ for _, slot in ipairs(ns.SLOTS) do
 	elseif slot.side == "right" then
 		b:SetPoint("TOPRIGHT", -SIDE_X, TOP_Y - row * SLOT_STEP)
 	else
-		b:SetPoint("BOTTOM", (row - 1) * SLOT_STEP, 34)
+		b:SetPoint("BOTTOM", (row - 1) * SLOT_STEP, 48)
 	end
 	b.border = b:CreateTexture(nil, "BACKGROUND", nil, -8)
 	b.border:SetPoint("CENTER")
@@ -544,6 +627,7 @@ end
 
 function frame:Refresh()
 	local owned, standIns, total = 0, 0, 0
+	local enchanted, planned = 0, 0
 	for _, b in ipairs(self.slots) do
 		local id = ns:Active(b.slot.id)
 		local equipped = not id and equippedFor(b.slot.id) or nil
@@ -559,8 +643,12 @@ function frame:Refresh()
 		if b.enchant then
 			local entry = ns:Enchant(b.slot.id)
 			b.enchant:SetShown(ns:EnchantSlots(b.slot.id) ~= nil)
-			setEnchantShown(b.enchant, entry)
-			b.enchant.check:SetShown(entry ~= nil and ns:AppliedEnchant(b.slot.id) == entry.id)
+			local applied = ns:AppliedEnchant(b.slot.id)
+			setEnchantShown(b.enchant, entry, applied)
+			if entry and ns:EnchantSlots(b.slot.id) then
+				planned = planned + 1
+				if applied == entry.id then enchanted = enchanted + 1 end
+			end
 		end
 		if id then
 			total = total + 1
@@ -568,11 +656,10 @@ function frame:Refresh()
 			if coverage == "alt" then standIns = standIns + 1 end
 		end
 	end
-	if standIns > 0 then
-		progress:SetFormattedText("Owned %d / %d  (+%d stand-in)", owned, total, standIns)
-	else
-		progress:SetFormattedText("Owned %d / %d", owned, total)
-	end
+	gearBar.tooltip = standIns > 0 and format("Owned %d / %d  (+%d alternative)", owned, total, standIns) or format("Owned %d / %d", owned, total)
+	enchantBar.tooltip = format("Enchanted %d / %d", enchanted, planned)
+	fillBar(gearBar, owned, total)
+	fillBar(enchantBar, enchanted, planned)
 	if flyout:IsShown() then flyout:Refresh() end
 	dropdown:GenerateMenu()
 	self:Dress()

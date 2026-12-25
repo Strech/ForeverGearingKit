@@ -18,6 +18,35 @@ function Filter.relicUsable(classID, itemClassID, subClassID)
 	return not owner or owner == classID
 end
 
+local NUMBER, CODE = "%d[%d,%.]*%%?", "|c%x%x%x%x%x%x%x%x"
+
+local function parse(n)
+	local body, tail, pct = n:match("^(.-%d)([,%.]*)(%%?)$")
+	return tonumber((body:gsub(",", ""))), body, tail, pct
+end
+
+function Filter.gains(now, planned, mark)
+	local before, codes, i = {}, {}, 0
+	for n in now:gsub(CODE, ""):gmatch(NUMBER) do before[#before + 1] = parse(n) end
+	local text = planned:gsub(CODE, function(code)
+		codes[#codes + 1] = code
+		return "\1"
+	end)
+	text = text:gsub(NUMBER, function(n)
+		i = i + 1
+		local value, body, tail, pct = parse(n)
+		local diff = value - (before[i] or value)
+		if diff == 0 then return n end
+		local decimals = #(body:match("%.(%d+)$") or "")
+		return body .. pct .. " " .. mark(string.format("%+." .. decimals .. "f", diff) .. pct) .. tail
+	end)
+	i = 0
+	return (text:gsub("\1", function()
+		i = i + 1
+		return codes[i]
+	end))
+end
+
 Filter.ALL_STATS = "ALL_STATS"
 local PRIMARY = { "ITEM_MOD_STRENGTH_SHORT", "ITEM_MOD_AGILITY_SHORT", "ITEM_MOD_STAMINA_SHORT", "ITEM_MOD_INTELLECT_SHORT", "ITEM_MOD_SPIRIT_SHORT" }
 
@@ -122,4 +151,67 @@ function Filter.group(results, order)
 		end
 	end
 	return list
+end
+
+function Filter.specSet(sets, spec)
+	for index, set in ipairs(sets) do
+		if set.spec == spec then return index end
+	end
+end
+
+function Filter.linkSpec(sets, index, spec, linked)
+	for _, set in ipairs(sets) do
+		if set.spec == spec then set.spec = nil end
+	end
+	if linked then sets[index].spec = spec end
+end
+
+function Filter.pvpVendors(kinds)
+	if kinds.pvp then kinds.vendor = nil end
+	return kinds
+end
+
+function Filter.altIndex(alts, rank, max)
+	if rank then return rank - 1 end
+	for i = 1, max do
+		if not alts[i] then return i end
+	end
+end
+
+function Filter.fits(slot, equipLoc, dualWield)
+	return slot.locs[equipLoc] == true and (dualWield or slot.id ~= 17 or equipLoc ~= "INVTYPE_WEAPON")
+end
+
+function Filter.setCounts(ids, setOf)
+	local counts = {}
+	for _, id in pairs(ids) do
+		local setID = setOf(id)
+		if setID then counts[setID] = (counts[setID] or 0) + 1 end
+	end
+	return counts
+end
+
+function Filter.formatPattern(text)
+	local escaped = text:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0")
+	return "^" .. escaped:gsub("%%d", "(%%d+)"):gsub("%%s", "(.+)") .. "$"
+end
+
+function Filter.bestQuality(ids, qualityOf)
+	local best
+	for _, id in ipairs(ids) do
+		local quality = qualityOf(id)
+		if quality and (not best or quality > best) then best = quality end
+	end
+	return best
+end
+
+function Filter.setChange(planned, worn)
+	local delta, quality = 0, nil
+	for _, bonus in ipairs(planned or {}) do
+		delta, quality = delta + bonus.value, math.max(quality or 0, bonus.quality)
+	end
+	for _, bonus in ipairs(worn or {}) do
+		delta, quality = delta - bonus.value, math.max(quality or 0, bonus.quality)
+	end
+	return delta, quality
 end

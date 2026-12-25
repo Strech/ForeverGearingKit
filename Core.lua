@@ -154,6 +154,24 @@ function ns:NewSet(name)
 	self:SelectSet(#self.db.sets)
 end
 
+function ns:ActiveSpec()
+	return C_SpecializationInfo.GetActiveSpecGroup()
+end
+
+function ns:SpecName(spec)
+	return spec == 1 and DUAL_SPEC_PRIMARY or DUAL_SPEC_SECONDARY
+end
+
+function ns:LinkSpec(linked)
+	self.Filter.linkSpec(self.db.sets, self.db.current, self:ActiveSpec(), linked)
+	self:Changed()
+end
+
+function ns:SelectSpecSet()
+	local index = self.Filter.specSet(self.db.sets, self:ActiveSpec())
+	if index then self:SelectSet(index) end
+end
+
 function ns:RenameSet(name)
 	self:CurrentSet().name = name
 	self:Changed()
@@ -194,11 +212,7 @@ function ns:RankOf(slotID, itemID)
 end
 
 function ns:FreeAlt(slotID, rank)
-	local alts = self:Alts(slotID)
-	if rank and not alts[rank - 1] then return rank - 1 end
-	for i = 1, self.MAX_ALTS do
-		if not alts[i] then return i end
-	end
+	return self.Filter.altIndex(self:Alts(slotID), rank, self.MAX_ALTS)
 end
 
 function ns:Selected(slotID)
@@ -219,6 +233,25 @@ function ns:Plan()
 	local plan = {}
 	for _, slot in ipairs(self.SLOTS) do plan[slot.id] = self:Active(slot.id) end
 	return plan
+end
+
+function ns:PlannedGear()
+	local items, gear = self:Plan(), {}
+	for _, slot in ipairs(self.SLOTS) do
+		gear[slot.id] = items[slot.id] or GetInventoryItemID("player", slot.id)
+	end
+	if isTwoHand(gear[16]) and not items[17] then gear[17] = nil end
+	if items[17] and not items[16] and isTwoHand(gear[16]) then gear[16] = nil end
+	return gear
+end
+
+function ns:SetOf(itemID)
+	local setID = self.DB:GetItemSet(itemID) or select(16, C_Item.GetItemInfo(itemID))
+	if setID and self.DB:GetSet(setID) then return setID end
+end
+
+function ns:SetPieces(gear)
+	return self.Filter.setCounts(gear, function(id) return self:SetOf(id) end)
 end
 
 function ns:Move(slotID, from, to)
@@ -367,12 +400,16 @@ function ns:Coverage(slotID)
 	end
 end
 
+function ns:Fits(slot, equipLoc)
+	return self.Filter.fits(slot, equipLoc, CanDualWield())
+end
+
 function ns:SlotFor(itemID, preferred)
 	local equipLoc = select(5, self.DB:GetInfo(itemID))
-	if preferred and self.SLOT_BY_ID[preferred].locs[equipLoc] then return preferred end
+	if preferred and self:Fits(self.SLOT_BY_ID[preferred], equipLoc) then return preferred end
 	local items, fallback = self:CurrentSet().items
 	for _, slot in ipairs(self.SLOTS) do
-		if slot.locs[equipLoc] then
+		if self:Fits(slot, equipLoc) then
 			if not items[slot.id] then return slot.id end
 			fallback = fallback or slot.id
 		end
@@ -553,7 +590,7 @@ function ns:SourceKinds(id)
 	end
 	if self:Recipe(id) then kinds.crafted = true end
 	if not next(kinds) then kinds.unknown = true end
-	return kinds
+	return self.Filter.pvpVendors(kinds)
 end
 
 ns.ENCHANT_KINDS = { { "trainer", "Trainer" } }
@@ -593,9 +630,39 @@ function ns:KindNames(kinds, list)
 	return table.concat(names, ", ")
 end
 
+local WORN_PIECE = CreateColor(1, 1, 0.6)
+
+function ns:ColorSetLines(itemID)
+	local setID = self:SetOf(itemID)
+	if not setID then return end
+	local setName, setBonusGray = self.Filter.formatPattern(ITEM_SET_NAME), self.Filter.formatPattern(ITEM_SET_BONUS_GRAY)
+	local gear, names = self:PlannedGear(), {}
+	local pieces = self:SetPieces(gear)[setID] or 0
+	for _, id in pairs(gear) do
+		if self:SetOf(id) == setID then names[C_Item.GetItemNameByID(id) or self.DB:GetInfo(id)] = true end
+	end
+	local inSet = false
+	for i = 2, GameTooltip:NumLines() do
+		local line = _G["GameTooltipTextLeft" .. i]
+		local text = line:GetText() or ""
+		local name, _, size = text:match(setName)
+		local threshold, bonus = text:match(setBonusGray)
+		if name then
+			inSet = true
+			line:SetText(ITEM_SET_NAME:format(name, pieces, size))
+		elseif threshold and tonumber(threshold) <= pieces then
+			line:SetText(ITEM_SET_BONUS:format(bonus))
+			line:SetTextColor(GREEN_FONT_COLOR:GetRGB())
+		elseif inSet and names[text:match("^%s*(.-)%s*$")] then
+			line:SetTextColor(WORN_PIECE:GetRGB())
+		end
+	end
+end
+
 function ns:ShowItemTooltip(owner, itemID)
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:SetItemByID(itemID)
+	self:ColorSetLines(itemID)
 	local where = self:Owned(itemID)
 	if where then
 		GameTooltip:AddLine("Owned: " .. where, 0.1, 1, 0.1)
@@ -621,7 +688,11 @@ function events:PLAYER_LOGIN()
 	ns.returning = ForeverGearingKitDB ~= nil
 	ForeverGearingKitDB = ForeverGearingKitDB or {}
 	local db = ForeverGearingKitDB
-	db.sets = db.sets or { newSet("Default") }
+	if not db.sets then
+		local primary, secondary = newSet(DUAL_SPEC_PRIMARY), newSet(DUAL_SPEC_SECONDARY)
+		primary.spec, secondary.spec = 1, 2
+		db.sets = { primary, secondary }
+	end
 	for _, set in ipairs(db.sets) do
 		set.alts = set.alts or {}
 		set.selected = set.selected or {}
@@ -639,6 +710,11 @@ function events:PLAYER_LOGIN()
 	ns:SetupSettings()
 	ns:ScanEquipped()
 	ns:ScanBags()
+	ns:SelectSpecSet()
+end
+
+function events:ACTIVE_TALENT_GROUP_CHANGED()
+	if ns.db then ns:SelectSpecSet() end
 end
 
 function events:PLAYER_EQUIPMENT_CHANGED()
@@ -674,7 +750,7 @@ function events:PLAYERBANKSLOTS_CHANGED()
 end
 
 events:SetScript("OnEvent", function(self, event, ...) self[event](self, ...) end)
-for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "GET_ITEM_INFO_RECEIVED" }) do
+for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "GET_ITEM_INFO_RECEIVED", "ACTIVE_TALENT_GROUP_CHANGED" }) do
 	events:RegisterEvent(event)
 end
 

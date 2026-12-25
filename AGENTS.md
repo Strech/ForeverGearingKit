@@ -8,6 +8,7 @@ Gear planner addon for WoW Forever: plan sets, search items by stats, track what
 - **Blizzard-like.** Reuse Blizzard templates, atlases, sounds and systems before drawing anything custom: `ButtonFrameTemplate`, character sheet atlases (`UI-Character-Info-*`), the loot toast (`LootWonAlertFrameTemplate`), `SOUNDKIT`. It should look like part of the game.
 - **Stay out of other addons' way.** Own frames with `ForeverGearingKit` prefixed names, read-only event listening, no hooks on Blizzard frames, no shared queues where an own anchor works.
 - **Only what was asked.** Change nothing the user did not request: no redesigns, regroupings or behaviour changes on the side, even as a workaround for a bug. If a fix needs one, ask first.
+- **Respect existing installs.** Players already have saved sets. A change to saved data or defaults must never lose, reshape or reassign what they have: new defaults apply only to fresh installs, existing data is migrated additively, and anything else is opt-in.
 - **Verify, don't guess.** Forever is the retail engine with 1.x content, game type `camelot`, `## Interface: 16001`. Check every API, event, template and atlas in [Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) on the `forever` branch before using it. `[Family]` in Blizzard TOCs resolves to `Mainline` there.
 
 ## Data
@@ -30,10 +31,10 @@ LibItemDB (`ItemDB` folder) is the item source. Known gaps, work around them ins
 
 ## Decisions
 
-- Stat rows: Req ticked means must have at least min, unticked means ranking only. Typing a min into an empty box ticks Req. Row weights are 1, 0.15, 0.05.
-- Each slot holds BiS plus up to 2 stand-ins in a fixed order. Selecting one never reorders, dragging does.
+- Stat rows: Req ticked means must have at least min, unticked means ranking only. Picking a stat on an empty row or typing a min into an empty box ticks Req. Row weights are 1, 0.15, 0.05.
+- Each slot holds BiS plus up to 2 alternatives in a fixed order. Selecting one never reorders, dragging does.
 - Unplanned slots show the equipped item faded. Search pins the equipped item on top so it can be added.
-- Drop alerts fire only when there is something to take (loot, roll, quest reward), only for items not owned, and stay until that window closes. Gold toast for BiS, silver for stand-ins, one sound.
+- Drop alerts fire only when there is something to take (loot, roll, quest reward), only for items not owned, and stay until that window closes. Gold toast for BiS, silver for alternatives, one sound.
 
 ## Release
 

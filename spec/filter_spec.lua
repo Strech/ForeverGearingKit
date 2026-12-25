@@ -166,3 +166,155 @@ describe("Filter.relicUsable", function()
 		assert.is_true(Filter.relicUsable(11, 2, 7))
 	end)
 end)
+
+describe("Filter.gains", function()
+	local function mark(diff) return "[" .. diff .. "]" end
+
+	it("marks each number that changed with its gain", function()
+		assert.are.equal("Increases Attack Power by 290 [+10].",
+			Filter.gains("Increases Attack Power by 280.", "Increases Attack Power by 290.", mark))
+	end)
+
+	it("keeps decimals of the planned number", function()
+		assert.are.equal("Crit 3.2% [+0.5%]", Filter.gains("Crit 2.7%", "Crit 3.2%", mark))
+	end)
+
+	it("leaves unchanged numbers and color codes alone", function()
+		assert.are.equal("|cffffffffMana|r 196 [-4] per 5 sec",
+			Filter.gains("|cffffffffMana|r 200 per 5 sec", "|cffffffffMana|r 196 per 5 sec", mark))
+	end)
+
+	it("reads grouped thousands as one number", function()
+		assert.are.equal("Mana 1,450 [+50]", Filter.gains("Mana 1,400", "Mana 1,450", mark))
+	end)
+end)
+
+describe("Filter.specSet", function()
+	it("finds the set linked to a spec", function()
+		local sets = { { name = "Raid" }, { name = "Tank", spec = 2 }, { name = "Heal", spec = 1 } }
+		assert.are.equal(3, Filter.specSet(sets, 1))
+		assert.are.equal(2, Filter.specSet(sets, 2))
+	end)
+
+	it("returns nothing when no set is linked", function()
+		assert.is_nil(Filter.specSet({ { name = "Default" } }, 1))
+	end)
+end)
+
+describe("Filter.linkSpec", function()
+	it("moves the link to the given set", function()
+		local sets = { { name = "Raid", spec = 1 }, { name = "Tank", spec = 2 }, { name = "Heal" } }
+		Filter.linkSpec(sets, 3, 1, true)
+		assert.is_nil(sets[1].spec)
+		assert.are.equal(2, sets[2].spec)
+		assert.are.equal(1, sets[3].spec)
+	end)
+
+	it("unlinks the given set", function()
+		local sets = { { name = "Raid", spec = 1 }, { name = "Tank", spec = 2 } }
+		Filter.linkSpec(sets, 1, 1, false)
+		assert.is_nil(sets[1].spec)
+		assert.are.equal(2, sets[2].spec)
+	end)
+end)
+
+describe("Filter.pvpVendors", function()
+	it("counts vendors of PvP items as PvP", function()
+		assert.are.same({ pvp = true }, Filter.pvpVendors({ pvp = true, vendor = true }))
+	end)
+
+	it("keeps vendors of other items", function()
+		assert.are.same({ vendor = true, quest = true }, Filter.pvpVendors({ vendor = true, quest = true }))
+	end)
+end)
+
+describe("Filter.altIndex", function()
+	it("replaces the alternative at the given rank", function()
+		assert.are.equal(1, Filter.altIndex({ 100, 200 }, 2, 2))
+		assert.are.equal(2, Filter.altIndex({ 100, 200 }, 3, 2))
+	end)
+
+	it("fills the given rank when empty", function()
+		assert.are.equal(2, Filter.altIndex({ 100 }, 3, 2))
+	end)
+
+	it("takes the first empty position without a rank", function()
+		assert.are.equal(1, Filter.altIndex({ [2] = 200 }, nil, 2))
+	end)
+
+	it("returns nothing when full and no rank is given", function()
+		assert.is_nil(Filter.altIndex({ 100, 200 }, nil, 2))
+	end)
+end)
+
+describe("Filter.fits", function()
+	local offHand = { id = 17, locs = { INVTYPE_WEAPON = true, INVTYPE_WEAPONOFFHAND = true, INVTYPE_SHIELD = true, INVTYPE_HOLDABLE = true } }
+	local mainHand = { id = 16, locs = { INVTYPE_WEAPON = true, INVTYPE_2HWEAPON = true, INVTYPE_WEAPONMAINHAND = true } }
+
+	it("keeps one-hand weapons out of the off hand without dual wield", function()
+		assert.is_false(Filter.fits(offHand, "INVTYPE_WEAPON", false))
+		assert.is_true(Filter.fits(offHand, "INVTYPE_HOLDABLE", false))
+	end)
+
+	it("allows one-hand weapons in the off hand with dual wield", function()
+		assert.is_true(Filter.fits(offHand, "INVTYPE_WEAPON", true))
+	end)
+
+	it("allows one-hand weapons in the main hand without dual wield", function()
+		assert.is_true(Filter.fits(mainHand, "INVTYPE_WEAPON", false))
+	end)
+
+	it("rejects items of other slots", function()
+		assert.is_false(Filter.fits(mainHand, "INVTYPE_SHIELD", true))
+	end)
+end)
+
+describe("Filter.setCounts", function()
+	local sets = { [100] = 1, [101] = 1, [200] = 2 }
+	local function setOf(id) return sets[id] end
+
+	it("counts pieces of each set", function()
+		assert.are.same({ [1] = 2, [2] = 1 }, Filter.setCounts({ [1] = 100, [3] = 101, [5] = 200, [7] = 300 }, setOf))
+	end)
+
+	it("returns nothing without set pieces", function()
+		assert.are.same({}, Filter.setCounts({ [1] = 300 }, setOf))
+	end)
+end)
+
+describe("Filter.formatPattern", function()
+	it("matches a set name line", function()
+		assert.are.same({ "Vestments of Prophecy", "3", "8" }, { ("Vestments of Prophecy (3/8)"):match(Filter.formatPattern("%s (%d/%d)")) })
+	end)
+
+	it("matches an inactive set bonus line", function()
+		assert.are.same({ "4", "Increases healing." }, { ("(4) Set: Increases healing."):match(Filter.formatPattern("(%d) Set: %s")) })
+	end)
+end)
+
+describe("Filter.bestQuality", function()
+	it("takes the best quality of the pieces", function()
+		local qualities = { [100] = 3, [101] = 4, [102] = 2 }
+		assert.are.equal(4, Filter.bestQuality({ 100, 101, 102 }, function(id) return qualities[id] end))
+	end)
+
+	it("ignores pieces without quality", function()
+		assert.are.equal(3, Filter.bestQuality({ 100, 101 }, function(id) return id == 100 and 3 or nil end))
+	end)
+end)
+
+describe("Filter.setChange", function()
+	it("subtracts worn bonuses from planned ones", function()
+		local planned = { { value = 8, quality = 4 }, { value = 5, quality = 3 } }
+		local worn = { { value = 5, quality = 3 } }
+		assert.are.same({ 8, 4 }, { Filter.setChange(planned, worn) })
+	end)
+
+	it("counts a lost bonus as negative", function()
+		assert.are.same({ -5, 3 }, { Filter.setChange(nil, { { value = 5, quality = 3 } }) })
+	end)
+
+	it("returns zero without bonuses", function()
+		assert.are.same({ 0 }, { Filter.setChange(nil, nil) })
+	end)
+end)
