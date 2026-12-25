@@ -1,6 +1,13 @@
 local addonName, ns = ...
 
 local NOTES = {
+	{ "1.4.0", {
+		"Progress bars for owned gear and applied enchants.",
+		"Sets can be tied to a spec and switch with it.",
+		"Set bonuses count in the stats panel and show in item tooltips.",
+		"The character model fills the whole window.",
+		"Two-handers show in main-hand search.",
+	} },
 	{ "1.3.2", {
 		"Alternatives stay where you put them: removing one leaves a gap, and you can drag an item into any empty slot.",
 		"Enchant search keeps its own stat and source filters, separate from gear search.",
